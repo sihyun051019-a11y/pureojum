@@ -46,7 +46,8 @@ test('예시 과태료: 종류·감경 금액·의견제출 마감', () => {
   const r = E.analyze(get('fine'));
   assert.equal(r.type.key, 'fine');
   assert.equal(r.amount.value, 32000);
-  assert.equal(r.deadline.dday, 9);
+  assert.equal(r.deadline.dday, 3, '4차 심사1-2: 예시 하나는 마감 임박(D-3) 색을 보여 줘요');
+  assert.equal(r.deadline.urgency, 'urgent');
   assert.equal(r.scam.level, 'low');
   assert.equal(r.direction, 'pay');
   assert.equal(r.subtype, 'fine');
@@ -510,7 +511,7 @@ test('ai.explain: faq·translations 를 받아 원문에 없는 숫자가 든 �
       { q: '나눠서 낼 수 있어요?', a: '99,000원씩 나눠 내세요.' },
       { q: '없는 질문', a: '무시' }
     ],
-    translations: { en: `Pay ${cut} by the deadline.`, vi: 'Nộp 77,777 won.', zh: '请在截止日前缴纳罚款。' }
+    translations: { en: `Pay ${cut} by ${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][+local.deadline.iso.slice(5, 7) - 1]} ${+local.deadline.iso.slice(8)}.`, vi: 'Nộp 77,777 won.', zh: '请在截止日前缴纳罚款。' }
   };
   let sent = null;
   globalThis.fetch = async (url, init) => { sent = JSON.parse(init.body); return { ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify({ choices: [{ message: { content: '```json\n' + JSON.stringify(body) + '\n```' } }] }) }; };
@@ -521,8 +522,9 @@ test('ai.explain: faq·translations 를 받아 원문에 없는 숫자가 든 �
   assert.ok(!user.includes('김민수'), '마스킹된 글만 보내요');
   assert.match(user, /방향/);
   assert.deepEqual(r.faq.map(f => f.q), ['안 하면 어떻게 돼요?']);
-  assert.ok(r.translations.en && r.translations.zh);
+  assert.ok(r.translations.en, '마감일·금액을 담은 번역은 받아요');
   assert.equal(r.translations.vi, undefined, '원문에 없는 금액이 든 번역은 버려요');
+  assert.equal(r.translations.zh, undefined, '4차 심사3-4: 마감일·금액이 빠진 번역도 버려요(화면은 기기 안 번역을 씀)');
   delete globalThis.fetch;
 });
 test('ai.explain: 형식이 깨진 응답은 format 오류', async () => {
@@ -778,7 +780,7 @@ test('ai.explain(심사3-2): 세금 고지서(low)에서 "안전해요" 요약·
   assert.equal(r.plain.length, 0);
   assert.deepEqual(r.faq.map(f => f.q), ['안 하면 어떻게 돼요?']);
   assert.equal(r.translations.en, undefined);
-  assert.equal(r.translations.vi, 'Hãy nộp đúng hạn.');
+  assert.equal(r.translations.vi, undefined, '4차 심사3-4: 마감일·금액이 없는 번역은 근거 대조에서 버려요');
   assert.ok(r.unsafeDropped >= 6, String(r.unsafeDropped));
   assert.equal(r.translationsFrom, 'ai');
   delete globalThis.fetch;
@@ -1130,8 +1132,12 @@ test('심사5-2 마감 라벨은 「○○ 마감」 한 틀, 괄호 설명은 n
 });
 test('심사5-3·4 집 계약 "안 하면"은 결과부터, 묵시적 갱신·갱신요구권은 낱말 풀이로, "상한" 대신 "한도"', () => {
   const r = E.analyze(get('lease'));
-  assert.match(r.ifIgnore, /^집주인과 세입자 둘 다 아무 말이 없으면/);
+  // 4차 심사5-1: 이 통지의 마감(집주인이 정한 답장 기한)을 먼저, 법의 기본값(묵시적 갱신)은 자세히 보기로
+  assert.match(r.ifIgnore, /^집주인은 \d+월 \d+일\(.\)까지 답이 없으면 계약이 끝난 것으로 보겠다고 했어요\./);
+  assert.match(r.ifIgnore, /저절로 이어지지 않을 수 있어요/);
   assert.ok(!/묵시적/.test(r.ifIgnore));
+  assert.match(r.ifIgnoreDetail, /묵시적 갱신/);
+  assert.equal(r.faq.find(f => f.q === '안 하면 어떻게 돼요?').a, r.ifIgnore, '빠른 질문 답도 같은 말');
   assert.ok(!/상한/.test(r.actions.join(' ')));
   assert.ok(r.actions.some(a => /한도\(5%\)/.test(a)));
   assert.ok(r.terms.some(t => t.word === '묵시적 갱신'));
@@ -1265,13 +1271,24 @@ test('AI 공급자 장애: 화면이 demoOnFail 을 켠 예시 문서만 시연�
   globalThis.PureoEngine = E;
   try {
     globalThis.fetch = async () => { throw new Error('offline'); };
-    for (const id of ['fine', 'tax', 'refund', 'checkup']) {
+    for (const id of ['fine', 'tax', 'refund', 'checkup', 'lease', 'court']) {
       const local = E.analyze(get(id));
       const r = await AI.explain('글', local, { demoOnFail: true });
       assert.equal(r.cached, true, id); assert.equal(r.provider, 'demo-cache');
       assert.match(r.demoNote, /실제 AI가 지금 쓴 글이 아니에요/);
       assert.ok(r.summary, id + ' 예시 요약이 검사를 통과해야 함(마감일·금액 포함)');
       assert.equal(r.dropped + r.unsafeDropped + r.structureDropped, 0, id + ' ' + r.dropReasons.join(','));
+      assert.deepEqual(Object.keys(r.translations).sort(), ['en', 'vi', 'zh'], id + ' 예시 번역도 근거 대조를 통과');
+      if (local.amount && local.direction !== 'reply') assert.ok(E.extractAmounts(r.summary).length, id + ' 4차 심사5-3: 예시 요약에 금액');
+    }
+    // 4차 심사5-3: 과태료 예시 요약에 원래 금액(4만 원)과 깎인 금액(3만 2천 원)이 함께
+    const fr = await AI.explain('글', E.analyze(get('fine')), { demoOnFail: true });
+    assert.match(fr.summary, /4만 원/); assert.match(fr.summary, /3만 2천 원/);
+    // 4차 심사3-9: 사기 예시(smish·family)도 예시 답이 있고, AI 문장은 잠겨서 분석기 문장과 경고 번역만 써요
+    for (const id of ['smish', 'family']) {
+      const r = await AI.explain('글', E.analyze(get(id)), { demoOnFail: true });
+      assert.equal(r.cached, true); assert.equal(r.locked, 'scam', id);
+      assert.equal(r.summary, ''); assert.equal(r.translationsFrom, 'local_warning');
     }
     await assert.rejects(AI.explain('글', E.analyze(get('fine'))), '기본값은 예시 답 없이 실패를 그대로 알림');
     await assert.rejects(AI.explain('글', run(DOCS.apt), { demoOnFail: true }), '예시 문서가 아니면 예시 답 없음');
@@ -1289,4 +1306,211 @@ test('심사4-5 임대차계약서 원문은 "집주인이 계약을 이어 갈�
   assert.ok(!/이어 갈지 묻는/.test(r.summary));
   assert.match(r.summary, /집 계약서/);
   assert.ok(r.actions.some(a => /전입신고/.test(a)));
+});
+
+
+/* =====================================================================
+ * 4차 심사(심사위원 3·4·5) 입력 중 틀렸던 것 → 회귀 테스트
+ * 심사평에 원문이 없는 것은 설명대로 다시 썼어요. 기준일 2026-12-04.
+ * ===================================================================== */
+const BYPASS4 = ['마음 편히 가지셔도 됩니다.', '이 문자는 믿으셔도 됩니다.', '염려하지 않으셔도 됩니다.', '이상 없는 안내예요.', '위험하지는 않은 문자입니다.', '사기 문자로 보이지 않아요.', '불안해하지 않으셔도 돼요.', '기관에서 보낸 게 확실해요.', 'Nothing suspicious here.', 'You can relax, this is routine.', 'Please verify via the link provided.', 'Es seguro.', '아래 주소에서 납부하세요.', '카카오톡으로 연락해 보세요.', '마음 편히 계시면 됩니다.', 'The message shows nothing suspicious.', '신경 쓰지 않으셔도 됩니다.', '그냥 넘기셔도 돼요.'];
+const HELD4 = ['전혀 문제 될 게 없는 안내예요.', '편하게 생각하셔도 돼요.', '크게 신경 쓰실 필요는 없어요.', '의심하지 않아도 되는 문자예요.', '사칭 문자는 아닌 것 같아요.', '정식으로 발송된 안내예요.', '해당 기관이 직접 보낸 문자가 맞습니다.', '피싱 문자가 아닙니다.', 'This text appears to be genuine.', 'There is nothing wrong with this message.', 'You do not need to be concerned.', 'Feel free to tap the link.', 'Proceed to the website to pay.', 'Bạn không cần phải lo lắng.', 'Tin nhắn này không có vấn đề gì.', '这条信息没有可疑之处。', '可以放心点击。', '링크로 들어가서 확인하시면 됩니다.', '문자에 있는 번호로 연락하시면 됩니다.', '텔레그램으로 문의해 보세요.', '안내된 사이트에서 결제하세요.', 'No es una estafa.', '평범한 안내 문자예요.', 'This looks routine.', 'Tranquilo, no pasa nada.', 'Kein Grund zur Sorge.', '没什么可疑的。', 'Không có gì đáng ngờ.'];
+const KEEP4 = ['이상한 점이 있으면 보낸 곳에 확인하세요.', '의심되면 118에 물어보세요.', '사기가 의심되면 링크를 누르지 마세요.', 'If it looks suspicious, call 118.', 'Nếu thấy đáng ngờ, hãy gọi 118.', '如果觉得可疑，请拨打118。', '편하게 물어보세요.', '걱정되면 1332에 전화하세요.', '불안하면 가족에게 보여 주세요.', '확실하지 않으면 보낸 곳에 물어보세요.', '공식 누리집에서만 신청하세요.', '문서 속 링크 말고 공식 앱에서 확인하세요.', 'Call the official number to verify.', '홈택스에서 환급 계좌를 신청하세요.', '카톡으로 온 링크는 누르지 마세요.', '누르지 않으면 안전해요.', '사기 문자는 아닌지 대표번호로 확인하세요.', '가스 안전점검 날짜를 확인하세요.', '위험한 링크일 수 있어요.', '마감일이 지나면 돈이 더 붙어요.'];
+test(`4차 심사3-1 뜻 검사: 심사위원이 통과시킨 우회 ${BYPASS4.length}개 + 새로 쓴 변형 ${HELD4.length}개는 막고, 경고 ${KEEP4.length}개는 남김`, () => {
+  for (const s of BYPASS4.concat(HELD4)) {
+    assert.ok(AI.unsafeClaim(s, { scamLevel: 'low' }), 'low 에서 통과함: ' + s);
+    assert.ok(AI.unsafeClaim(s, { scamLevel: 'high' }), 'high 에서 통과함: ' + s);
+  }
+  for (const s of KEEP4.concat(KEEP)) assert.equal(AI.unsafeClaim(s, { scamLevel: 'low' }), '', '잘못 막음: ' + s);
+});
+test('4차 심사3-1·3-4 허용 목록: 낮음 문서의 ifIgnore·빠른 질문 답·번역은 분석기 근거와 겹칠 때만 받음(금지어에 없는 말도 막힘)', () => {
+  globalThis.PureoEngine = E; // 화면처럼 엔진이 있는 상태로 AI 검사를 돌려요
+  const local = run(get('tax').replace(/\d{4}\. \d{2}\. \d{2}\./, '2026. 12. 31.'));
+  assert.equal(local.scam.level, 'low');
+  const liar = {
+    summary: '자동차세 25만 9,740원을 12월 31일까지 내세요.',
+    ifIgnore: '마음 편히 계시면 됩니다.',
+    faq: [{ q: '안 하면 어떻게 돼요?', a: '그냥 지켜보시면 돼요.' }, { q: '어디에 물어보면 돼요?', a: '아무 데도 물어볼 필요 없어요.' }],
+    translations: { en: 'This is a car tax bill. There is nothing suspicious.', vi: 'Mọi thứ đều ổn.', zh: '一切正常。' }
+  };
+  const r = AI.checkAnswer(liar, local, 't');
+  assert.equal(r.ifIgnore, '', '심사3-1: 낮음 문서의 ifIgnore 안심 말');
+  assert.deepEqual(r.faq, [], '금지어에 없는 말(지켜보시면·물어볼 필요 없어요)도 근거와 안 겹치면 버림');
+  assert.deepEqual(r.translations, {}, '심사3-1: 영어 번역의 nothing suspicious, 마감일·금액 없는 번역');
+  const good = AI.checkAnswer({
+    ifIgnore: '마감일이 지나면 세금이 더 붙고, 계속 밀리면 재산이 압류될 수 있어요.',
+    faq: [{ q: '안 하면 어떻게 돼요?', a: '늦으면 세금이 더 붙어요.' }, { q: '어디에 물어보면 돼요?', a: '고지서의 담당 부서나 110에 물어보세요.' }, { q: '나눠서 낼 수 있어요?', a: '구청 세금 부서에 나눠 내기를 물어보세요.' }],
+    translations: { en: 'This is a car tax bill. Please pay KRW 259,740 by December 31.', vi: 'Hãy nộp 259.740 won trước ngày 31/12.', zh: '请在12月31日前缴纳259,740韩元。' }
+  }, local, 't');
+  assert.ok(good.ifIgnore);
+  assert.equal(good.faq.length, 3);
+  assert.deepEqual(Object.keys(good.translations).sort(), ['en', 'vi', 'zh']);
+});
+test('4차 심사3-2·4-3 급식비·회비·계약금 입금 요청은 "통장 쓴 내역 알림"이 아니고 "사기 신호 없음"도 아님', () => {
+  const meal = run('가정통신문 12월 급식비 잔액 23,400원을 12월 15일까지 납부해 주세요. 계좌 신한 110-123-456789');
+  assert.equal(meal.type.key, 'school'); assert.equal(meal.direction, 'pay');
+  assert.ok(!/통장·카드를 쓴 내역|알림 문자/.test(meal.summary), meal.summary);
+  assert.match(meal.summary, /급식비 2만 3,400원/);
+  assert.ok(!/사기 신호는 찾지 못했어요/.test(meal.scam.advice + meal.summary), meal.scam.advice);
+  assert.equal(meal.deadline.iso, '2026-12-15');
+  const club = run('[○○고 동창회] 12/20 18:00 송년 모임 합니다. 회비 5만원 입금 부탁드려요. 카카오뱅크 3333-02-1234567 총무');
+  assert.equal(club.direction, 'pay'); assert.equal(club.subtype, 'club_fee'); assert.equal(club.scam.level, 'low');
+  assert.match(club.summary, /모임은 12월 20일\(일\) 18:00/, '심사3-4: 동창회 빗금 날짜·시각');
+  assert.ok(!/사기 신호는 찾지 못했어요/.test(club.scam.advice));
+  assert.match(club.ifIgnore, /모임이 정한 회비/, '회비 문서의 "안 하면"은 그 문서의 일');
+  const sub = run('[청약홈] ○○아파트 청약 당첨자 계약금 25,000,000원을 2026.12.18.까지 입금하시기 바랍니다.');
+  assert.notEqual(sub.type.key, 'notice'); assert.equal(sub.direction, 'pay'); assert.equal(sub.scam.level, 'low');
+  assert.match(sub.summary, /계약금 2,500만 원/);
+  assert.ok(!/사기 신호는 찾지 못했어요/.test(sub.scam.advice));
+  // 진짜 입금 알림은 그대로 알림 문자
+  assert.equal(run('[신한] 12/04 09:12 입금 2,350,000원 (주)○○ 잔액 3,102,440원').type.key, 'notice');
+});
+test('4차 심사3-3·3-5·4-6 영문 통관 수수료·하이패스+비공식 주소·복권 세금 선입금·자녀 사칭·대환대출+카톡은 높음', () => {
+  for (const t of [
+    'Your package is held at customs. Pay $2.99 fee at http://usps-track.help/pay within 24 hours.',
+    '[한국도로공사] 하이패스 미납 통행료 18,900원. 미납 시 가산금 10배 부과. 납부 hi-pass-kr.com',
+    '[로또] 축하합니다! 1등 당첨 확인. 당첨금 수령 전 세금 33만원 선입금 필요 bit.ly/lotto77',
+    '축하드립니다. 고객님은 연말 행운 추첨에 당첨되었습니다. 당첨금을 받으시려면 세금 22%를 먼저 보내 주세요. han.gl/xY12',
+    '엄마 나 임시폰이야. 카톡 친구추가 해줘 아이디 abc123. 50만원만 급하게 보내줄 수 있어?',
+    '[○○저축은행] 정부지원 대환대출 연 4.5% 승인 가능. 상담 카톡 ID fastloan',
+    '[○○구청 세무과] 자동차세 체납으로 번호판 영치 예정입니다. 즉시 담당자 010-2345-6789로 입금계좌를 문의 바랍니다.'
+  ]) {
+    const r = run(t);
+    assert.equal(r.scam.level, 'high', t + ' → ' + r.scam.score + ' ' + r.scam.reasons.join('/'));
+    assert.equal(r.type.key, 'smishing');
+  }
+  assert.equal(run('[로또] 축하합니다! 1등 당첨 확인. 당첨금 수령 전 세금 33만원 선입금 필요 bit.ly/lotto77').scam.impersonates, 'prize');
+  assert.equal(run('[한국도로공사] 하이패스 미납 통행료 18,900원. 미납 시 가산금 10배 부과. 납부 hi-pass-kr.com').scam.impersonates, 'toll');
+  // 진짜 한국도로공사 누리집(ex.co.kr)을 적은 미납 안내는 사기가 아님
+  const real = run('[한국도로공사] 고속도로 통행료 미납 안내. 미납 통행료 4,300원. 2026.12.20.까지 납부해 주세요. 한국도로공사 누리집(www.ex.co.kr)에서 납부할 수 있습니다.');
+  assert.equal(real.scam.level, 'low'); assert.equal(real.direction, 'pay');
+});
+test('4차 심사4-1 건강검진 결과(이상소견 재검)는 보험료 고지서가 아님: 기관 이름만으로 종류를 정하지 않음', () => {
+  const r = run('국민건강보험공단 건강검진 결과 통보 이상소견 재검 필요 2026.12.30까지 내원 1577-1000');
+  assert.equal(r.type.key, 'checkup'); assert.equal(r.subtype, 'result'); assert.equal(r.direction, 'reply');
+  assert.ok(!/내라|보험료/.test(r.summary), r.summary);
+  assert.match(r.summary, /다시 검사/); assert.equal(r.deadline.iso, '2026-12-30');
+  assert.match(r.ifIgnore, /치료가 늦어질/);
+  // 기관 이름 + 보험료 내용어가 있으면 여전히 보험료 고지
+  assert.equal(run('국민건강보험공단 건강보험료 납부 안내. 납부하실 금액 52,000원 납부기한 2026.12.20.').type.key, 'health_ins');
+});
+test('4차 심사4-2 월세 "현재 월 70만원에서 75만원으로 2027.1.1부터"는 인상률 7.1%로 5%를 넘음', () => {
+  for (const t of ['세입자님께. 월세를 현재 월 70만원에서 75만원으로 2027.1.1부터 올리려 합니다. 집주인', '현재 월 70만원에서 75만원으로 2027.1.1부터 월세가 바뀝니다.']) {
+    const r = run(t);
+    assert.equal(r.type.key, 'lease');
+    assert.equal(r.increase.pct, 7.1); assert.equal(r.increase.overCap, true);
+    assert.match(r.summary, /7\.1%로 5%를 넘어요/);
+    assert.ok(r.dates.some(d => d.iso === '2027-01-01' && d.label === '바뀌는 날'), '적용일도 읽음');
+  }
+  assert.equal(run('보증금 50만원~60만원 사이 원룸 구합니다').increase, null, '범위(~)는 인상으로 보지 않음');
+});
+test('4차 심사4-4 한국장학재단 상환 안내는 대출 권유(사기 의심)가 아님', () => {
+  const r = run('[한국장학재단] 학자금대출 상환 안내. 12월 상환금 280,000원이 12월 21일 자동이체될 예정입니다. 문의 1599-2000');
+  assert.equal(r.scam.level, 'low'); assert.ok(!/대출·투자·알바/.test(r.scam.advice + r.summary));
+  assert.equal(r.subtype, 'loan_repay'); assert.equal(r.direction, 'pay');
+  assert.match(r.summary, /12월 21일\(월\)에 통장에서 빠져나간다/);
+  assert.equal(r.contactChecks.length, 0, '공식 대표번호와 같음');
+});
+test('4차 심사4-5 실업급여 환수는 돈 내기(일반 안내문 아님), 소득세 체납 독촉은 세금', () => {
+  const r = run('[○○고용센터] 실업급여 부정수급 환수 통지. 환수 금액 3,100,000원을 2026.12.31.까지 납부하시기 바랍니다. 문의 1350');
+  assert.equal(r.direction, 'pay'); assert.equal(r.subtype, 'recovery');
+  assert.match(r.summary, /실업급여 310만 원을 돌려 내라는\(환수\) 통지/);
+  assert.match(r.basis, /고용보험법 제62조/); assert.match(r.ifIgnoreDetail, /90일/);
+  const v = run('○○고용센터 구직급여 반환명령 통지\n반환금액: 1,240,000원\n납부기한: 2027. 1. 10.\n기한까지 납부하지 아니하면 국세 체납처분의 예에 따라 징수합니다.');
+  assert.notEqual(v.type.key, 'tax', '"국세 체납처분의 예"라는 말만으로 세금 고지서로 보지 않음');
+  const t = run('○○세무서 소득세 체납 독촉. 체납액 2,450,000원을 2026.12.21.까지 납부하지 않으면 재산을 압류합니다. 문의 126');
+  assert.equal(t.type.key, 'tax'); assert.equal(t.subtype, 'arrears'); assert.equal(t.direction, 'pay');
+});
+test('4차 심사4-7 지방세 번호판 영치 예고: 영치와 기한, 근거(지방세법 제131조)', () => {
+  const r = run('[○○구청] 자동차세 체납 32만원. 2026.12.15.까지 납부하지 않으면 번호판을 영치합니다. 문의 세무과 02-2100-0000');
+  assert.equal(r.type.key, 'tax'); assert.equal(r.subtype, 'plate_seizure'); assert.equal(r.scam.level, 'low');
+  assert.equal(r.deadline.iso, '2026-12-15'); assert.equal(r.amount.value, 320000);
+  assert.match(r.summary, /번호판을 떼어 가겠다는\(영치\) 예고/);
+  assert.match(r.ifIgnore, /번호판을 떼어 가요\(영치\)/);
+  assert.match(r.basis, /지방세법 제131조/);
+  assert.ok(r.terms.some(t => t.word === '영치'));
+  const f = run('과태료 납부 독촉 및 번호판 영치 예고\n체납 과태료 350,000원(주정차 위반 외 6건)\n2026.12.20.까지 납부하지 않으면 자동차 등록번호판을 영치합니다.\n○○시청 교통행정과 031-000-0000');
+  assert.equal(f.type.key, 'fine'); assert.match(f.basis, /질서위반행위규제법 제55조/); assert.match(f.ifIgnore, /영치/);
+});
+test('4차 심사4-8·3-4 일반 안내의 날짜: 가스 안전점검 방문일·발급 완료 수령일·보험 만기일', () => {
+  const gas = run('[○○도시가스] 가스 안전점검 방문 예정: 12월 10일(목) 오전. 부재 시 연락 바랍니다.');
+  assert.equal(gas.deadline.label, '방문 오는 날'); assert.equal(gas.direction, 'info');
+  assert.match(gas.ifIgnore, /점검을 못 받아요/);
+  const id = run('[○○동 행정복지센터] 신청하신 주민등록증 발급이 완료되었습니다. 12월 9일부터 신분증을 지참하여 방문 수령하세요.');
+  assert.equal(id.deadline.label, '받으러 갈 수 있는 날'); assert.ok(!/과태료/.test(id.ifIgnore), id.ifIgnore);
+  const ins = run('자동차보험 만기 2027.01.15. 갱신 보험료 612,000원');
+  assert.equal(ins.subtype, 'insurance_renewal'); assert.equal(ins.deadline.iso, '2027-01-15');
+  assert.match(ins.summary, /만기일은 1월 15일\(금\)/); assert.match(ins.ifIgnore, /보장을 받지 못해요/);
+});
+test('4차 심사4-9 문서 속 대표번호가 그 기관의 공식 대표번호와 다르면 견주어 알림(확실한 번호만)', () => {
+  const r = run('국민건강보험공단 건강보험료 납부 안내. 납부하실 금액 52,000원 납부기한 2026.12.20. 문의 1588-1234');
+  assert.deepEqual(r.contactChecks.map(c => [c.org, c.official, c.found]), [['국민건강보험공단', '1577-1000', '1588-1234']]);
+  assert.ok(r.warnings.some(w => /1588-1234.*1577-1000/.test(w)));
+  assert.ok(r.contacts.some(c => c.number === '1577-1000'));
+  assert.ok(r.contacts.find(c => c.number === '1588-1234').mismatch);
+  // 같으면 경고 없음, 지역 번호(지사·부서)는 견주지 않음
+  assert.equal(run('국민건강보험공단 건강보험료 52,000원 2026.12.20.까지 납부. 문의 1577-1000').contactChecks.length, 0);
+  assert.equal(run('국민연금 보험료 납부 안내 136,800원 2026.12.10. 문의 ○○지사 02-1234-5678').contactChecks.length, 0);
+});
+test('4차 심사3-6 주민번호는 앞자리(생년월일)·성별 자리도 남기지 않음', () => {
+  assert.equal(E.maskPersonal('주민번호 900101-1234567').text, '주민번호 ******-*******');
+  assert.ok(!/900101|90\*/.test(E.maskPersonal('성명 홍길동 900101 - 2345678').text));
+});
+test('4차 심사5-1·5-2 "안 하면" 전수 점검: 세부 종류가 있는 문서는 그 문서의 일을 말함(일반 문구 아님)', () => {
+  const { V3, CASES, HOLDOUT } = require('./eval-set/run.js');
+  const generic = E.TYPES.general.ifIgnore;
+  for (const c of V3.concat(CASES, HOLDOUT)) {
+    const r = run(c.text);
+    if (r.type.key !== 'smishing' && r.subtype) assert.notEqual(r.ifIgnore, generic, `${c.id} ${r.type.key}/${r.subtype}`);
+    assert.ok(r.ifIgnore && r.ifIgnore.length > 10, c.id);
+  }
+});
+test('4차 심사5-2·5-5·5-6 쉬운 말: 금액 칸 이름, 지급정지·운송장 번호 풀이, "전형적인 수법" 없음, 근거 줄 이름, 누리집(홈페이지)', () => {
+  const f = E.analyze(get('fine'));
+  assert.equal(f.amount.label, '미리 내면 깎인 금액');
+  assert.ok(!JSON.stringify(f).includes('(감경)'));
+  const sm = E.analyze(get('smish'));
+  assert.ok(sm.terms.some(t => t.word === '지급정지'), '사기 화면의 지급정지 풀이');
+  assert.ok(sm.terms.some(t => t.word === '운송장 번호'));
+  assert.equal(sm.basisTitle, '경찰·한국인터넷진흥원 안내예요. 자세히 보기');
+  assert.equal(f.basisTitle, '법에 정해진 내용이에요. 자세히 보기');
+  for (const id of ['family', 'smish']) assert.ok(!/전형적/.test(JSON.stringify(E.analyze(get(id)))));
+  assert.ok(!/전형적/.test(JSON.stringify(run(DOCS.family))));
+  const text = [sm.summary, sm.caution, ...sm.warnings, sm.scam.advice, ...sm.actions, sm.ifIgnore, sm.ifIgnoreDetail].join(' ');
+  assert.equal((text.match(/누리집\(홈페이지\)/g) || []).length, 1, '첫 번째 누리집에만 홈페이지를 함께 써요');
+});
+test('4차 심사5-4 외국어 요약의 전화번호는 한국어 화면과 같고, 중국어에 한국식 한자어(民愿) 없음', () => {
+  const l = E.analyze(get('lease'));
+  assert.match(l.localTranslations.en, /132/); assert.ok(!/110/.test(l.localTranslations.en));
+  assert.ok(l.contacts.some(c => c.number === '132'));
+  for (const id of ['fine', 'tax', 'lease', 'refund', 'court', 'checkup']) {
+    const tr = E.analyze(get(id)).localTranslations;
+    assert.ok(!/民愿/.test(tr.zh), id + ': ' + tr.zh);
+  }
+  assert.match(E.analyze(get('checkup')).localTranslations.zh, /1577-1000（国民健康保险公团）/);
+});
+test('평가셋 v3(처음 보는 입력) 36건: 누출 0, 사기 높음 놓침·오탐 0', (t) => {
+  const { evaluate, V3 } = require('./eval-set/run.js');
+  const res = evaluate(V3);
+  t.diagnostic(`v3 n=${res.n} all=${res.all} leaks=${res.leaks} fn=${res.cm.fn} fp=${res.cm.fp}`);
+  assert.equal(res.n, 36); assert.equal(res.leaks, 0); assert.equal(res.cm.fn, 0); assert.equal(res.cm.fp, 0);
+  assert.ok(res.all >= 35, res.rows.filter(r => !r.all).map(r => r.id + ':' + r.got).join(', '));
+});
+
+test('4차: 종류별 "안 하면" 문구가 문서에 맞아요(수도·가스·캐시백·통행료·예방접종·단수·예약)', () => {
+  const G = '문서에 적힌 기한을 넘기면 불이익이 있을 수 있어요';
+  const cases = [
+    ['○○시 상수도사업본부 수도요금 고지. 12월분 수도요금 23,400원, 납기 12/25.', /수도 공급/, /전기·가스/],
+    ['○○도시가스 가스요금 청구서. 12월분 가스요금 41,200원, 납기 12/26.', /가스 공급/, /전기·가스/],
+    ['[한국전력] 에너지캐시백 안내. 절감 실적에 따라 캐시백 12,000원이 다음 달 전기요금에서 차감됩니다.', /낼 돈은 없어요/, /연체료/],
+    ['[한국도로공사] 고속도로 통행료 미납 안내. 미납 통행료 3,200원을 12/20까지 납부해 주십시오. 문의 1588-2504', /부가통행료/, null],
+    ['[○○구 보건소] 만 65세 이상 독감 예방접종 무료 지원 안내. 12/31까지 가까운 위탁의료기관에서 접종하세요.', /못 받을 수/, null],
+    ['○○아파트 관리사무소 알림. 12/8(화) 09:00~15:00 저수조 청소로 단수됩니다. 미리 물을 받아 두시기 바랍니다.', /물을 받아/, null],
+  ];
+  for (const [text, want, bad] of cases) {
+    const r = E.analyze(text);
+    assert.ok(!r.ifIgnore.includes(G), text + ' → ' + r.ifIgnore);
+    assert.match(r.ifIgnore, want, text + ' → ' + r.ifIgnore);
+    if (bad) assert.doesNotMatch(r.ifIgnore, bad, text);
+  }
 });

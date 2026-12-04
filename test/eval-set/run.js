@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /* 평가셋 채점: node test/eval-set/run.js  (--md 를 붙이면 README 표 모양으로, --wrong 을 붙이면 틀린 것만,
- * --holdout 은 처음 보는 입력 v2, --all 은 v1+v2)
+ * --holdout 은 처음 보는 입력 v2, --v3 은 처음 보는 입력 v3, --all 은 v1+v2+v3)
  * 종류·방향·사기 단계 정확도, 사기 '높음' 혼동행렬, 개인정보 가리기 누출 수를 세요. 기준일 2026-12-04. */
 const E = require('../../js/engine.js');
 const CASES = require('./cases.js');
 const HOLDOUT = require('./holdout.js');
+const V3 = require('./holdout-v3.js');
 const TODAY = '2026-12-04T09:00:00';
 
 const ok = (want, got) => Array.isArray(want) ? want.includes(got) : want === got;
@@ -19,7 +20,7 @@ function evaluate(cases = CASES) {
     const masked = E.maskPersonal(c.text).text;
     const leaked = (c.pii || []).filter(p => masked.includes(p));
     leaks += leaked.length; piiTotal += (c.pii || []).length;
-    const isScam = c.expect.scam === 'high', saidHigh = r.scam.level === 'high';
+    const isScam = c.kind === 'scam' && [].concat(c.expect.scam).includes('high'), saidHigh = r.scam.level === 'high';
     cm[isScam ? (saidHigh ? 'tp' : 'fn') : (saidHigh ? 'fp' : 'tn')]++;
     rows.push({ id: c.id, kind: c.kind, type, dir, scam, all: type && dir && scam, got: `${r.type.key}/${r.direction}/${r.scam.level}`, leaked });
   }
@@ -36,7 +37,7 @@ function evaluate(cases = CASES) {
 function pct(a, b) { return b ? `${Math.round(a / b * 1000) / 10}%` : '-'; }
 
 if (require.main === module) {
-  const set = process.argv.includes('--holdout') ? HOLDOUT : process.argv.includes('--all') ? CASES.concat(HOLDOUT) : CASES;
+  const set = process.argv.includes('--holdout') ? HOLDOUT : process.argv.includes('--v3') ? V3 : process.argv.includes('--all') ? CASES.concat(HOLDOUT, V3) : CASES;
   const res = evaluate(set);
   const md = process.argv.includes('--md');
   if (md) {
@@ -57,4 +58,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { evaluate, TODAY, CASES, HOLDOUT };
+module.exports = { evaluate, TODAY, CASES, HOLDOUT, V3 };

@@ -185,7 +185,8 @@
     $('#clear').hidden = !n;
     const off = n < 8;
     go.setAttribute('aria-disabled', String(off));
-    $('#go-hint').textContent = n ? '조금 더 넣어 주세요(8자 이상)' : '위에 글을 넣으면 풀 수 있어요';
+    // 버튼 안이 아니라 글자 수 옆에 한 줄로 알려 줘요(버튼은 '입력 전' 모양만 바뀌어요)
+    $('#go-hint').textContent = !n ? '글을 넣으면 아래 버튼이 켜져요' : off ? '조금 더 넣어 주세요(8자 이상)' : '';
   }
   doc.addEventListener('input', onInput);
   $('#clear').addEventListener('click', () => { doc.value = ''; onInput(); doc.focus(); });
@@ -198,7 +199,8 @@
     inputBody.hidden = on;
     reopen.setAttribute('aria-expanded', String(!on));
     reopen.textContent = on ? '고쳐서 다시 풀기' : '접기';
-    if (on) $('#input-preview').textContent = doc.value.trim().replace(/\s+/g, ' ').slice(0, 60);
+    // 넣은 글 한 줄에도 이름·차량번호·전화번호가 그대로 보이지 않게 가려서 보여 줘요
+    if (on) $('#input-preview').textContent = mask(doc.value.trim()).text.replace(/\s+/g, ' ').slice(0, 60);
   }
   reopen.addEventListener('click', () => {
     const open = reopen.getAttribute('aria-expanded') === 'true';
@@ -560,26 +562,53 @@
 
   /* ---------- 결과 틀 ---------- */
   // AI 상태(band)는 결론 카드 아래 한 줄로 내려, 첫 화면에 결론이 먼저 보이게 해요
-  const SLOT_ORDER = ['alert', 'main', 'band', 'langs', 'compare', 'todo', 'ignore', 'contacts', 'actions', 'terms', 'plain', 'ask', 'foot'];
+  // '이렇게 풀었어요'(받은 글 → 풀어 쓴 말)는 이 서비스가 하는 일이라 번역보다 먼저 보여 줘요
+  const SLOT_ORDER = ['alert', 'main', 'band', 'compare', 'langs', 'todo', 'ignore', 'contacts', 'actions', 'terms', 'plain', 'ask', 'foot'];
   // 사기 문자: 번역·AI 상태보다 '내가 할 일'과 '물어볼 곳'이 먼저예요
   const SLOT_ORDER_SCAM = ['alert', 'main', 'todo', 'ignore', 'contacts', 'actions', 'band', 'langs', 'compare', 'terms', 'plain', 'ask', 'foot'];
+  // 넓은 화면(1100px 이상): 왼쪽에 결론·할 일, 오른쪽에 물어볼 곳·번역·낱말 풀이를 둬요.
+  // 칸을 실제로 두 묶음으로 옮겨서, 화면 읽기·Tab 순서도 보이는 순서(왼쪽 다음 오른쪽)와 같아요
+  const SIDE = new Set(['contacts', 'langs', 'terms', 'plain', 'ask', 'foot']);
+  const SIDE_SCAM = new Set(['band', 'langs', 'compare', 'terms', 'plain', 'ask', 'foot']);
+  const wideMQ = window.matchMedia ? matchMedia('(min-width: 1100px)') : null;
+  let lastScamOnly = false;
   function orderSlots(scamOnly) {
+    lastScamOnly = !!scamOnly;
     const want = scamOnly ? SLOT_ORDER_SCAM : SLOT_ORDER;
-    const now = [...result.children].filter(el => el.classList.contains('slot')).map(el => el.dataset.slot);
-    if (now.join() === want.join()) return;
-    for (const k of want) if (slots[k]) result.append(slots[k]);
+    const side = scamOnly ? SIDE_SCAM : SIDE;
+    const wide = !!(wideMQ && wideMQ.matches);
+    const colA = result.querySelector('.result__col--main'), colB = result.querySelector('.result__col--side');
+    if (!colA || !colB) return;
+    const sig = want.join() + (wide ? '|w' : '|n');
+    if (result.dataset.order === sig) return;
+    result.dataset.order = sig;
+    result.classList.toggle('is-wide', wide);
+    for (const k of want) if (slots[k] && !(wide && side.has(k))) colA.append(slots[k]);
+    // 오른쪽 칸은 물어볼 곳이 맨 위(사기 문자면 AI 상태부터)
+    if (wide) for (const k of (scamOnly ? SIDE_SCAM : SIDE)) if (slots[k]) colB.append(slots[k]);
+  }
+  if (wideMQ) {
+    const onWide = () => { if (current && slots.main) { orderSlots(lastScamOnly); refreshDock(); } };
+    if (wideMQ.addEventListener) wideMQ.addEventListener('change', onWide); else if (wideMQ.addListener) wideMQ.addListener(onWide);
   }
   function buildShell() {
     result.replaceChildren();
     slots = {};
     const newBtn = h('button', { type: 'button', class: 'text-btn', 'data-fkey': 'new-top' }, '새 안내문 넣기');
     newBtn.addEventListener('click', resetAll);
-    // 결과 머리의 큰 표시: 매듭이 풀려 곧은 선이 돼요(열 때 한 번 그려져요)
+    // 결과 머리 표시: 첫 화면과 같은 선 그림(삐뚤어진 글줄이 반듯해지는 종이)을 작게, 반듯해진 채로 보여 줘요.
+    // 그림은 js/hero-figure.js(모듈)가 그려요. 못 그리면 매듭이 풀리는 노란 선으로 대신해요
+    const fig = h('span', { class: 'result__fig', 'data-figure': 'still', 'aria-hidden': 'true', role: 'presentation' });
     const mark = svg([ICON.untie], 64, '0 0 64 32', 3.2);
     mark.setAttribute('height', '32'); mark.setAttribute('class', 'draw');
     mark.querySelector('path').setAttribute('pathLength', '1');
-    result.append(h('div', { class: 'result__head' }, h('h2', { id: 'result-title', class: 'result__title' }, mark, '풀이 결과'), newBtn));
-    for (const k of SLOT_ORDER) { slots[k] = h('div', { class: 'slot slot--' + k, 'data-slot': k }); result.append(slots[k]); }
+    result.append(h('div', { class: 'result__head' }, h('h2', { id: 'result-title', class: 'result__title' }, fig, mark, '풀이 결과'), newBtn));
+    const cols = h('div', { class: 'result__cols' }, h('div', { class: 'result__col result__col--main' }), h('div', { class: 'result__col result__col--side' }));
+    result.append(cols);
+    for (const k of SLOT_ORDER) slots[k] = h('div', { class: 'slot slot--' + k, 'data-slot': k });
+    delete result.dataset.order;
+    orderSlots(false);
+    if (window.PureoFigure) { try { window.PureoFigure(fig); } catch (_) { } }
   }
   // 칸 하나만 다시 그려요. 내용이 같으면 그대로 두고, 바뀌면 펼침·포커스를 되살려요
   function patch(name, sig, build) {
@@ -647,6 +676,8 @@
   }
   function cautionText(r) {
     let c = str(r.caution);
+    // 휴대폰 번호가 대표번호와 다르다는 경고가 이미 위에 있으면, 같은 뜻의 '개인 휴대폰 번호' 확인 문구는 한 번만 보여 줘요
+    if (/개인 휴대폰 번호/.test(c) && arr(r.contactChecks).some(x => x && x.mobile)) c = '';
     // 돈·기한이 걸린 문서인데 확인 문구가 없으면 기본 문구를 붙여요
     if (!c && (r.direction === 'pay' || r.direction === 'reply') && r.scam.level === 'low') c = '돈이나 기한이 걸린 일이에요. 정하기 전에 보낸 기관에 한 번 더 확인하세요.';
     // 위에 따로 보여 주는 경고(요일 불일치 등)는 꼭 확인하세요 칸에서 빼요(두 번 읽지 않게)
@@ -676,13 +707,15 @@
     patch('langs', JSON.stringify([r.translations, r.localTranslations || null, r.scam.level, r.scam.maybeReal, r._cached]), () => langBox(r));
     patch('compare', JSON.stringify([r.summary, r.actions, r.ifIgnore, r.plain, r.terms.length]), () => compareBox(r));
     patch('todo', JSON.stringify([L.todoList, L.num.todo, L.firstInMain]), () => todoBox(r, L));
-    patch('ignore', JSON.stringify([r.ifIgnore, r.ifIgnoreDetail || '', r.basis, r.type.key, L.num.ignore]), () => ignoreBox(r, L));
-    patch('contacts', JSON.stringify([r.contacts, L.num.contacts, r.scam.level]), () => contactsBox(r, L));
+    patch('ignore', JSON.stringify([r.ifIgnore, r.ifIgnoreDetail || '', r.basis, r.basisTitle || '', r.type.key, L.num.ignore]), () => ignoreBox(r, L));
+    patch('contacts', JSON.stringify([r.contacts, r.contactChecks || [], L.num.contacts, r.scam.level]), () => contactsBox(r, L));
     patch('actions', JSON.stringify([!!(r.deadline && r.deadline.dday >= 0), r.actions[0] || '', r.deadline && r.deadline.text, r.relativeDeadline, r.scam.level, r.scam.advice, L.scamOnly]), () => actionBar(r, L));
     patch('terms', JSON.stringify(r.terms), () => termsBox(r));
     patch('plain', JSON.stringify(r.plain), () => plainBox(r));
     patch('ask', JSON.stringify([r.type.key, r.direction || '']), () => askBox(r));
-    patch('foot', 'x', () => footBox());
+    // 맺음말(법·세금을 따져 주지 못해요)은 결론 카드에 확인 줄이 없을 때만 보여 줘요(같은 말을 두 번 하지 않게)
+    const hasVerify = !L.scamOnly && (r.scam.level === 'low' || r.scam.maybeReal) && (payLike(r) || ['court', 'lease'].includes(r.type && r.type.key));
+    patch('foot', hasVerify ? 'none' : 'x', () => hasVerify ? null : footBox());
     if (st === 'cooldown' || st === 'rate' || st === 'fail') updateBandCount();
     refreshDock();
   }
@@ -783,9 +816,8 @@
         // 시연용 예시 답: 실제 AI가 쓴 글이 아니라는 것을 맨 앞에 크게 알려요
         return h('div', { class: 'band band--demo', role: 'note' },
           h('div', { class: 'band__msg' }, h('span', { class: 'band__ico' }, svg(ICON.info, 20, '0 0 24 24', 2.6)),
-            h('span', null, h('b', { class: 'band__demo', text: '시연용 예시 답이에요. 실제 AI가 지금 쓴 글이 아니에요. ' }),
-              m._demoNote && !/^실제 AI가 지금 쓴 글이 아니에요\.?$/.test(m._demoNote) ? m._demoNote.replace(/\s*실제 AI가 지금 쓴 글이 아니에요\.?/, '') + ' ' : '',
-              '숫자는 원문과 맞춰 봤어요.', counts)));
+            // 결론 카드 맨 위에 '시연용 예시 답 · 실제 AI가 지금 쓴 글이 아니에요'가 이미 있어서, 여기서는 왜 그런지만 한 줄로 말해요
+            h('span', null, h('b', { text: 'AI에 연결하지 못했어요. ' }), '미리 써 둔 답을 원문 숫자와 맞춰 보여 드려요.', counts)));
       }
       return h('div', { class: 'band band--done' },
         h('div', { class: 'band__msg' }, h('span', { class: 'band__ico' }, svg(used ? ICON.check : ICON.info, 20, '0 0 24 24', 2.6)),
@@ -832,8 +864,13 @@
     return { main, sub };
   }
   // 병원 예약·예비군·출석요구서: 마감이 아니라 '가는 날'이에요
-  const EVENT_LABELS = new Set(['예약 날짜', '가야 하는 날', '출석하는 날']);
+  const EVENT_LABELS = new Set(['예약 날짜', '가야 하는 날', '출석하는 날', '모이는 날', '방문 오는 날', '받으러 갈 수 있는 날', '돈 빠져나가는 날', '보험 끝나는 날(만기일)']);
+  // 모임·방문·찾으러 가는 날·자동이체 날·보험 만기일은 마감이 아니라서 급하다는 색(빨강·주황)을 쓰지 않고 담담하게 보여 줘요
+  const CALM_LABELS = new Set(['모이는 날', '방문 오는 날', '받으러 갈 수 있는 날', '돈 빠져나가는 날', '보험 끝나는 날(만기일)']);
   const isEvent = d => !!(d && EVENT_LABELS.has(str(d.label)));
+  const isCalm = d => !!(d && CALM_LABELS.has(str(d.label)));
+  // 날짜 칸 색: 마감이면 남은 날에 따라, 담담한 날이면 색 없이
+  const toneOf = d => !d ? '' : isCalm(d) ? '' : dueTone(d.dday);
   // 날짜 글(연도 뺌)에 시각이 있으면 붙여요
   const dayText = d => String(d && d.text || '').replace(/^\d{4}년 /, '') + (d && str(d.time) ? ' ' + str(d.time) : '');
   // 가는 날이면 '마감'이라고 하지 않아요
@@ -856,7 +893,7 @@
     if (r.deadline) {
       const n = r.deadline.dday;
       const ev = isEvent(r.deadline);
-      tone = dueTone(n);
+      tone = toneOf(r.deadline);
       if (ev && tone === 'soon') tone = 'event';
       const lab = splitLabel(r.deadline.label, r.deadline.note);
       facts.append(h('div', { class: 'fact' + (tone === 'urgent' ? ' fact--soon' : tone === 'soon' ? ' fact--week' : '') },
@@ -906,54 +943,48 @@
     const needVerify = lowRisk && (payLike(r) || ['court', 'lease'].includes(r.type && r.type.key));
     const verifyHead = payLike(r) ? '내기 전에 확인하세요.' : '정하기 전에 확인하세요.';
     const verifyBody = caution || (payLike(r) ? '금액과 보낸 기관이 맞는지 대표번호로 확인한 뒤 내세요.' : '기한과 보낸 곳이 맞는지 보낸 기관에 확인하세요.');
+    // 결론이 맨 위에서 읽히게, 확인 줄은 결론·마감 칸 아래 한 줄로 내려요.
+    // '풀어줌은 법·세금을 따져 주지 못해요'는 이 줄 한 곳에만 써요(이 줄이 있으면 결과 끝 맺음말은 빼요)
     const verify = needVerify ? h('p', { class: 'verify' }, svg(ICON.info, 18),
-      h('span', null, caution ? h('b', { text: caution }) : [h('b', { text: verifyHead + ' ' }), verifyBody], ' (풀어줌은 법·세금을 따져 주지 못해요)')) : null;
+      h('span', null, caution ? h('b', { text: caution + ' ' }) : [h('b', { text: verifyHead + ' ' }), verifyBody + ' '],
+        h('span', { class: 'verify__law', text: '풀어줌은 법·세금을 따져 주지 못해요.' }))) : null;
     return h('article', { class: 'card main' + (tone ? ' main--' + tone : ''), 'aria-labelledby': 'h-main' },
       h('h3', { class: 'sr-only', id: 'h-main', text: '한눈에 보기' }),
       band,
-      verify,
       r.sender ? h('div', { class: 'main__tags' }, h('span', { class: 'tag', text: '보낸 곳: ' + r.sender })) : null,
       // 시연용 예시 답이면 요약 바로 위에 '실제 AI가 쓴 글이 아니에요'를 붙여요(아래 띠보다 먼저 눈에 띄게)
       r._cached ? h('p', { class: 'main__demo' }, svg(ICON.info, 18), h('span', null, h('b', { text: '시연용 예시 답' }), ' · 실제 AI가 지금 쓴 글이 아니에요.')) : null,
       h('p', { class: 'main__sum', text: r.summary }),
       first ? h('div', { class: 'main__first' }, h('div', { class: 'main__first-k', text: '가장 먼저 할 일' }), h('div', { class: 'main__first-v', text: first })) : null,
       facts.childNodes.length ? facts : null,
+      verify,
       warns.map(w => h('p', { class: 'main__note main__note--warn' }, svg(ICON.warn, 20, '0 0 24 24', 2.4), h('span', null, h('span', { class: 'sr-only', text: '주의: ' }), w))),
       caution && !verify ? h('p', { class: 'main__note' }, svg(ICON.info, 20), h('span', null, h('span', { class: 'sr-only', text: '꼭 확인하세요: ' }), caution)) : null);
   }
 
   // 사기 신호가 있으면, AI가 없어도 외국인 주민이 읽을 수 있게 정해 둔 경고문을 먼저 보여 줘요
-  const SCAM_TR = {
-    high: {
-      en: 'Warning: This message is likely a scam. Do not click any link, do not call numbers in it, and do not send money. If you already sent money, call 112 now.',
-      vi: 'Cảnh báo: Tin nhắn này rất có thể là lừa đảo. Đừng bấm vào đường link, đừng gọi các số trong tin nhắn và đừng chuyển tiền. Nếu đã chuyển tiền, hãy gọi ngay 112.',
-      zh: '警告：这条短信很可能是诈骗。不要点击链接，不要拨打短信里的电话，也不要转账。如果已经转账，请马上拨打112。'
-    },
-    mid: {
-      en: 'Caution: This message may be a scam. Before you pay or click, call the official number of the sender yourself to check.',
-      vi: 'Chú ý: Tin nhắn này có thể là lừa đảo. Trước khi trả tiền hoặc bấm link, hãy tự gọi số chính thức của nơi gửi để kiểm tra.',
-      zh: '注意：这条短信可能是诈骗。付款或点击链接之前，请自己拨打对方的官方电话确认。'
-    },
-    real: {
-      en: 'This may be a real bill, but check first. Do not send money to the account in the message right away. Call the official number of the agency to confirm.',
-      vi: 'Đây có thể là hóa đơn thật, nhưng hãy kiểm tra trước. Đừng chuyển tiền ngay vào tài khoản trong tin nhắn. Hãy gọi số chính thức của cơ quan để xác nhận.',
-      zh: '这可能是真的缴费通知，但请先确认。不要马上向短信里的账户转账。请拨打该机构的官方电话确认。'
-    }
-  };
+  // 사기 경고문은 엔진(PureoEngine.WARN_TEXT)과 같은 글을 써요(112·대표번호 안내가 화면마다 달라지지 않게)
+  const W = (E && E.WARN_TEXT) || {};
+  const SCAM_TR = { high: W.high || {}, mid: W.mid || {}, real: W.maybeReal || W.mid || {} };
   const LANGS = [['en', 'English', 'en-US'], ['vi', 'Tiếng Việt', 'vi-VN'], ['zh', '中文', 'zh-CN']];
   function langBox(r) {
     const lvl = r.scam.level;
     const warnSet = lvl === 'high' ? (r.scam.maybeReal ? SCAM_TR.real : SCAM_TR.high) : lvl === 'mid' ? (r.scam.maybeReal ? SCAM_TR.real : SCAM_TR.mid) : null;
-    const localTr = r.localTranslations && typeof r.localTranslations === 'object' ? r.localTranslations : {};
     // 분석기 번역이 이미 경고문인지(사기 의심·진짜일 수도 있는 독촉장이면 경고문이에요)
     const L0 = (current && current.local) || r;
+    // 분석기 번역이 비었거나 없으면 엔진의 localTranslations 로 다시 만들어요
+    let localTr = r.localTranslations && typeof r.localTranslations === 'object' ? r.localTranslations : {};
+    if (!['en', 'vi', 'zh'].some(k => str(localTr[k])) && E && typeof E.localTranslations === 'function') {
+      try { localTr = E.localTranslations(L0) || {}; } catch (_) { localTr = {}; }
+    }
     const locIsWarn = !!(L0.scam && (L0.scam.level !== 'low' || L0.scam.maybeReal)) || (L0.type && L0.type.key === 'smishing');
     const textOf = k => {
       const parts = [];
       const loc = str(localTr[k]);
       if (warnSet) {
         // 사기 신호가 있으면 경고문 하나만 보여 줘요(AI 번역은 쓰지 않아요). 분석기 경고문을 먼저 써요
-        parts.push({ warn: true, t: (locIsWarn && loc) || warnSet[k], src: '' });
+        const wt = (locIsWarn && loc) || str(warnSet[k]) || loc;
+        if (wt) parts.push({ warn: true, t: wt, src: '' });
         return parts;
       }
       if (r.translations[k] && r._trFrom !== 'local_warning') parts.push({ warn: false, t: r.translations[k], src: 'ai' });
@@ -973,7 +1004,7 @@
       const parts = textOf(pickedLang);
       const say = h('button', { type: 'button', class: 'act langs__speak', 'data-fkey': 'say-' + pickedLang }, svg(ICON.speak), '이 말로 듣기');
       say.addEventListener('click', () => speakLang(parts.map(p => p.t).join(' '), tag));
-      const src = parts.some(p => p.src === 'ai') ? (r._cached ? '시연용으로 미리 써 둔 예시 번역이에요. 실제 AI가 지금 쓴 글이 아니에요.' : 'AI가 옮긴 글이에요. 숫자는 원문과 맞춰 봤어요.') : '정해 둔 문장으로 옮겼어요. 자세한 내용은 한국어 풀이를 보세요.';
+      const src = parts.some(p => p.src === 'ai') ? (r._cached ? '미리 써 둔 예시 번역이에요.' : 'AI가 옮긴 글이에요. 숫자는 원문과 맞춰 봤어요.') : '정해 둔 문장으로 옮겼어요. 자세한 내용은 한국어 풀이를 보세요.';
       out.replaceChildren(h('div', { class: 'langs__text', lang: pickedLang },
         parts.map(p => h('p', { class: p.warn ? 'langs__warn' : null, style: 'margin:0 0 6px', text: p.t }))),
         h('p', { class: 'ask__src', text: src }),
@@ -994,7 +1025,7 @@
     stopSpeak();
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = tag; u.rate = 0.9;
+    u.lang = tag; u.rate = rateOf(0.9);
     const pre = tag.slice(0, 2).toLowerCase();
     const v = speechSynthesis.getVoices().find(x => String(x.lang || '').toLowerCase().startsWith(pre));
     if (v) u.voice = v;
@@ -1074,10 +1105,12 @@
     const basis = str(r.basis);
     let more = null;
     if (rest || basis) {
-      const title = basis ? (/법|령|규칙|조\b|제\d+조/.test(basis) ? '법에 정해진 내용이에요. 자세히 보기' : '기관 안내를 따랐어요. 자세히 보기') : '자세히 보기';
+      const title = basis ? '어디서 나온 말인지 자세히 보기' : '자세히 보기';
+      // 근거 줄 이름은 엔진이 정한 것(법·경찰 안내·약관)을 써요. 없으면 '근거'
+      const bt = str(r.basisTitle).replace(/[.\s]*(?:근거\s*)?자세히\s*보기\s*$/, '').trim() || '근거';
       more = fold('ignore-more', title, h('div', { class: 'more' },
         rest ? h('p', { text: rest }) : null,
-        basis ? h('p', { class: 'basis', text: '근거: ' + basis }) : null), false);
+        basis ? h('p', { class: 'basis' }, h('b', { class: 'basis__k', text: bt }), h('span', { text: '근거: ' + basis })) : null), false);
     }
     return h('section', { class: 'card sec', 'aria-labelledby': 'h-ign' },
       h('h3', { id: 'h-ign' }, h('span', { class: 'num', 'aria-hidden': 'true', text: String(L.num.ignore) }), r.type.key === 'smishing' ? (arr(r.urls).length ? '누르면 생기는 일' : '속으면 생기는 일') : '안 하면 생기는 일'),
@@ -1089,20 +1122,27 @@
   function contactsBox(r, L) {
     // 사기 의심(중간 이상) 문자 속 번호는 '전화하기' 버튼으로 내세우지 않아요("문자 속 번호 말고"와 어긋나지 않게)
     const suspect = (r.scam.level === 'mid' || r.scam.level === 'high') && !r.scam.maybeReal;
+    // 대표번호와 다른 번호가 있으면, 그 기관 대표번호를 큰 '전화하기' 버튼으로 올려요
+    const offNums = arr(r.contactChecks).flatMap(x => str(x && x.official).split('·')).filter(Boolean);
+    const rank = c => c.mismatch === true ? 2 : offNums.includes(str(c.number)) ? 0 : 1;
     const list0 = r.contacts.filter(c => String(c.number || '').replace(/[^\d]/g, ''))
-      .map(c => suspect && c.fromDoc && !c.warn ? Object.assign({}, c, { warn: true }) : c);
+      .map(c => suspect && c.fromDoc && !c.warn ? Object.assign({}, c, { warn: true }) : c)
+      // 기관 대표번호와 다른 번호는 이름 뒤 괄호 대신 '대표번호와 다름' 표로 보여 주고, 큰 '전화하기' 버튼에서는 뒤로 미뤄요
+      .map(c => c.mismatch === true ? Object.assign({}, c, { name: str(c.name).replace(/\s*\([^()]*대표번호와 달라요\)\s*$/, '') || '문서에 적힌 번호' }) : c)
+      .sort((a, b) => rank(a) - rank(b));
     if (!list0.length) return null;
+    const mis = c => c.mismatch === true ? h('span', { class: 'call__mis', text: '대표번호와 다름' }) : null;
     const callEl = (c, main) => {
       const num = String(c.number || '').replace(/[^\d]/g, '');
       const sub = c.warn ? '문자에 적힌 번호예요. 걸지 마세요' : c.fromDoc ? '문서에 적힌 번호' : '공식 대표번호';
       const showSub = c.warn || !/문서에 적힌/.test(c.name);
-      if (c.warn) return h('div', { class: 'call call--warn' }, h('span', null, c.name, h('small', { text: sub })), h('b', null, c.number));
+      if (c.warn) return h('div', { class: 'call call--warn' }, h('span', null, c.name, mis(c), h('small', { text: sub })), h('b', null, c.number));
       if (main) {
         return h('a', { class: 'call call--main', href: 'tel:' + num, 'data-fkey': 'call-main', 'data-dock': 'call', 'data-num': c.number, 'data-name': c.name },
-          h('span', null, h('span', { class: 'call__go', text: '전화하기' }), c.name, showSub ? h('small', { text: sub }) : null),
+          h('span', null, h('span', { class: 'call__go', text: '전화하기' }), c.name, mis(c), showSub ? h('small', { text: sub }) : null),
           h('b', null, svg('M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2', 20, '0 0 24 24', 2.2), c.number));
       }
-      return h('a', { class: 'call', href: 'tel:' + num }, h('span', null, c.name, showSub ? h('small', { text: sub }) : null), h('b', null, c.number));
+      return h('a', { class: 'call' + (c.mismatch === true ? ' call--mis' : ''), href: 'tel:' + num }, h('span', null, c.name, mis(c), showSub ? h('small', { text: sub }) : null), h('b', null, c.number));
     };
     const warn = list0.filter(c => c.warn);
     const okList = list0.filter(c => !c.warn);
@@ -1155,10 +1195,14 @@
   /* ---------- 바로 하기 ---------- */
   // 화면 아래에 붙는 주 버튼(원래 버튼이 화면 밖에 있을 때만 보여요)
   //  마감일이 있으면 → 달력에 넣기 / 사기 의심이면 → 공식 번호로 전화하기 / 둘 다 없으면 → 가족에게 물어보기
-  let dockObs = null, dockSrc = null, dockRO = null;
+  let dockObs = null, dockSrc = null, dockRO = null, dockSync = null, dockRaf = 0;
+  function syncDock() { if (dockSync) dockSync(); }
+  // 내릴 때마다(한 장면에 한 번) 결론 카드가 다 보였는지 다시 봐요
+  window.addEventListener('scroll', () => { if (!dockSync || dockRaf) return; dockRaf = requestAnimationFrame(() => { dockRaf = 0; syncDock(); }); }, { passive: true });
+  window.addEventListener('resize', () => syncDock());
   function clearDock() {
     if (dockObs) { dockObs.disconnect(); dockObs = null; }
-    dockSrc = null;
+    dockSrc = null; dockSync = null;
     const dock = $('#dock'); if (dock) { dock.hidden = true; $('#dock-in').replaceChildren(); }
     document.body.classList.remove('has-dock');
     document.documentElement.classList.remove('has-dock');
@@ -1193,14 +1237,27 @@
       copy.addEventListener('click', () => src.click());
     }
     $('#dock-in').append(copy);
-    dockObs = new IntersectionObserver(([e]) => {
-      const show = !e.isIntersecting && document.body.classList.contains('has-result');
+    let srcSeen = true;
+    dockObs = new IntersectionObserver(([e]) => { srcSeen = e.isIntersecting; syncDock(); });
+    dockObs.observe(src);
+    dockSync = () => {
+      // 첫 화면에서 결론 카드(사기 문자면 경고 카드)의 아래쪽이 버튼 자리에 걸쳐 있으면 아직 띄우지 않아요.
+      // (마감 칸 아래 보조 줄 같은 글을 가리지 않게. 조금만 내려도 카드가 다 보이거나 지나가면 떠요)
+      const first = result.querySelector('.slot--main > .main') || result.querySelector('.slot--alert > .alert');
+      let clear = true;
+      if (first) {
+        const rb = first.getBoundingClientRect().bottom;
+        const dh = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock-h')) || 72;
+        clear = rb <= innerHeight - dh - 8 || rb <= 0;
+      }
+      const show = !srcSeen && clear && document.body.classList.contains('has-result');
+      if (dock.hidden === !show) return;
       dock.hidden = !show;
       document.body.classList.toggle('has-dock', show);
       document.documentElement.classList.toggle('has-dock', show);
       if (show) measureDock();
-    });
-    dockObs.observe(src);
+    };
+    syncDock();
     if (!dockRO && 'ResizeObserver' in window) { dockRO = new ResizeObserver(measureDock); dockRO.observe(dock); }
   }
   // 글을 쓰는 동안(휴대폰 자판이 떠 있을 때)은 아래 버튼을 잠깐 숨겨요
@@ -1248,6 +1305,23 @@
     });
     sub.append(share);
     box.append(sub);
+    // 듣는 빠르기: 보통·느리게(이 휴대폰에 기억). 읽는 중에 바꾸면 처음부터 새 빠르기로 다시 읽어요
+    if ('speechSynthesis' in window) {
+      const rateBtns = [];
+      const mk = (key, label) => {
+        const b = h('button', { type: 'button', class: 'speed__btn', 'data-fkey': 'rate-' + key, 'aria-pressed': String(speechRate() === key) }, label);
+        b.addEventListener('click', () => {
+          store.set('rate', key);
+          rateBtns.forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+          if (speaking) speak(r());
+          announce(key === 'slow' ? '이제 느리게 읽어 드려요.' : '보통 빠르기로 읽어 드려요.');
+        });
+        rateBtns.push(b);
+        return b;
+      };
+      box.append(h('div', { class: 'speed', role: 'group', 'aria-labelledby': 'speed-k' },
+        h('span', { class: 'speed__k', id: 'speed-k', text: '듣는 빠르기' }), mk('normal', '보통'), mk('slow', '느리게')));
+    }
 
     const again = h('button', { type: 'button', class: 'text-btn', 'data-fkey': 'new-bottom' }, '새 안내문 넣기');
     again.addEventListener('click', resetAll);
@@ -1265,8 +1339,8 @@
     const details = r.summary + '\n\n할 일:\n- ' + r.actions.join('\n- ') + '\n\n(풀어줌으로 정리함)';
     const isApple = /iPhone|iPad|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document;
     if (isApple) {
-      const blob = new Blob([E.makeICS(title, r.deadline.iso, details)], { type: 'text/calendar' });
-      const a = h('a', { href: URL.createObjectURL(blob), download: 'pureojum-마감.ics' }); document.body.append(a); a.click(); a.remove();
+      const blob = new Blob([E.makeICS(title, r.deadline.iso, details, { event: ev })], { type: 'text/calendar' });
+      const a = h('a', { href: URL.createObjectURL(blob), download: ev ? 'pureojum-일정.ics' : 'pureojum-마감.ics' }); document.body.append(a); a.click(); a.remove();
       toast(ev ? '달력 파일을 열어 추가하세요. 그날 하루 전과 사흘 전에 알림이 가요.' : '달력 파일을 열어 추가하세요. 마감 하루 전과 사흘 전에 알림이 가요.');
     } else {
       const day = r.deadline.iso.replace(/-/g, '');
@@ -1293,7 +1367,10 @@
   }
 
   /* ---------- 소리로 듣기(버튼은 글자와 aria-pressed만 바꿔요) ---------- */
-  let speaking = false;
+  let speaking = false, curUtter = null;
+  // 듣는 빠르기: 보통 0.92배, 느리게 0.7배(어르신·외국인 주민이 따라 듣기 쉽게)
+  const speechRate = () => store.get('rate', 'normal') === 'slow' ? 'slow' : 'normal';
+  const rateOf = base => speechRate() === 'slow' ? 0.7 : base;
   function setSpeakBtn() {
     if (!speakBtn) return;
     speakBtn.setAttribute('aria-pressed', String(speaking));
@@ -1311,15 +1388,18 @@
     if (r.amount) parts.push(`금액은 ${r.amount.text}이에요.`);
     if (r.actions.length) { parts.push('할 일은 이래요.'); r.actions.forEach((a, i) => parts.push(`${i + 1}. ${a}`)); }
     const u = new SpeechSynthesisUtterance(parts.join(' ').replace(/D-(\d+)/g, '$1일 남음'));
-    u.lang = 'ko-KR'; u.rate = 0.92;
+    u.lang = 'ko-KR'; u.rate = rateOf(0.92);
     const ko = speechSynthesis.getVoices().find(v => /ko/i.test(v.lang));
     if (ko) u.voice = ko;
-    u.onend = u.onerror = () => { if (speaking) { speaking = false; setSpeakBtn(); announce('소리로 읽기를 마쳤어요.'); } };
+    // 빠르기를 바꿔 다시 읽을 때, 앞 문장의 '끝남' 신호가 새로 읽는 중을 끄지 않게 해요
+    curUtter = u;
+    u.onend = u.onerror = () => { if (curUtter !== u) return; if (speaking) { speaking = false; setSpeakBtn(); announce('소리로 읽기를 마쳤어요.'); } };
     speaking = true; setSpeakBtn();
     announce('소리로 읽고 있어요.');
     speechSynthesis.speak(u);
   }
   function stopSpeak() {
+    curUtter = null;
     if ('speechSynthesis' in window) speechSynthesis.cancel();
     if (speaking) { speaking = false; setSpeakBtn(); }
   }
@@ -1330,9 +1410,9 @@
   function localAnswer(q, r) {
     if (/안\s*(?:내|하)|늦|넘기|지나/.test(q)) return r.ifIgnore + (r.basis ? `\n(근거: ${r.basis})` : '');
     if (/진짜|가짜|사기|믿/.test(q)) {
-      if (r.scam.maybeReal) return '사기 신호가 있지만, 진짜 독촉장일 수도 있어요. 문서 속 번호 말고, 보낸 기관 누리집에서 찾은 대표번호로 확인한 뒤 내세요.';
+      if (r.scam.maybeReal) return '사기 신호가 있지만, 진짜 독촉장일 수도 있어요. 문서 속 번호 말고, 보낸 기관 누리집(홈페이지)에서 찾은 대표번호로 확인한 뒤 내세요.';
       return r.scam.level === 'low'
-        ? '사기 신호는 찾지 못했어요. 그래도 문서 속 번호 말고, 보낸 기관 누리집에서 찾은 대표번호로 확인하면 가장 안전해요.'
+        ? '사기 신호는 찾지 못했어요. 그래도 문서 속 번호 말고, 보낸 기관 누리집(홈페이지)에서 찾은 대표번호로 확인하면 가장 안전해요.'
         : '사기 신호가 있어요. ' + r.scam.reasons.join(' ') + '\n링크를 누르지 말고 대표번호로 확인하세요.';
     }
     if (/나눠|분할|돈이\s*없|형편/.test(q)) return '나눠 내기(분할납부)나 내는 날 미루기(징수유예)는 기관마다 조건이 달라요. 문서에 적힌 담당 부서에 "나눠 내도 되나요?"라고 물어보세요.';
@@ -1394,6 +1474,47 @@
     el.classList.add('card');
     return el;
   }
+
+  /* ---------- 첫 화면 결과 미리보기 ----------
+   * 입력칸 말고도 '무엇을 받는지' 첫 화면에서 보이게, 예시 하나(과태료)를 실제 분석기로 풀어 결과 카드의 축소판으로 그려요.
+   * 카드 어디를 눌러도 그 예시가 열려요(안쪽 버튼 하나가 카드 전체를 덮어요). 좁은 화면은 '쉬운 말로 풀기' 아래,
+   * 넓은 화면(1100px 이상)은 왼쪽 소개 아래에 둬요. */
+  const peekBox = $('#peek'), peekHomeAnchor = peekBox ? peekBox.nextElementSibling : null;
+  function placePeek() {
+    if (!peekBox) return;
+    const hero = $('#hero');
+    if (wideMQ && wideMQ.matches && hero) { if (peekBox.parentNode !== hero) hero.append(peekBox); }
+    else if (peekHomeAnchor && peekBox.nextElementSibling !== peekHomeAnchor) peekHomeAnchor.before(peekBox);
+  }
+  function buildPeek() {
+    if (!peekBox) return;
+    const s = allSamples.find(x => x.id === 'fine') || allSamples[0];
+    if (!s || typeof s.text !== 'function') return;
+    let r = null;
+    try { r = E.analyze(s.text()); } catch (_) { r = null; }
+    if (!r || !r.type || !str(r.summary)) return;
+    const tkey = r.type.key || 'general';
+    const d = r.deadline && r.deadline.text ? r.deadline : null;
+    const tone = toneOf(d);
+    const open = h('button', { type: 'button', class: 'peek__open' }, `「${s.title}」 예시 열어 보기`, svg(ICON.arrow, 18, '0 0 24 24', 2.4));
+    open.addEventListener('click', () => { doc.value = s.text(); onInput(); selectTab(0); run(); });
+    peekBox.replaceChildren(
+      h('p', { class: 'peek__k', id: 'peek-k', text: '풀면 이렇게 나와요' }),
+      h('div', { class: 'peek__card', 'data-type': tkey, role: 'group', 'aria-labelledby': 'peek-k' },
+        h('div', { class: 'peek__band' },
+          h('span', { class: 'peek__ico' }, svg(TYPE_ICON[tkey] || TYPE_ICON.doc, 18, '0 0 24 24', 2)),
+          h('span', { class: 'peek__type', text: r.type.label })),
+        h('p', { class: 'peek__sum', text: r.summary }),
+        (d || r.amount) ? h('div', { class: 'peek__facts' },
+          d ? h('span', { class: 'peek__fact' }, h('span', { class: 'peek__fk', text: isEvent(d) ? str(d.label) : '마감' }), h('b', { text: dayText(d) }),
+            h('span', { class: 'due' + (tone === 'past' ? ' due--past' : tone === 'urgent' ? ' due--soon' : tone === 'soon' ? ' due--week' : ''), text: dueWordFor(d) })) : null,
+          r.amount ? h('span', { class: 'peek__fact' }, h('span', { class: 'peek__fk', text: '금액' }), h('b', { text: r.amount.text })) : null) : null,
+        open));
+    peekBox.hidden = false;
+    placePeek();
+    if (wideMQ) { if (wideMQ.addEventListener) wideMQ.addEventListener('change', placePeek); else if (wideMQ.addListener) wideMQ.addListener(placePeek); }
+  }
+  try { buildPeek(); } catch (_) { if (peekBox) peekBox.hidden = true; }
 
   // 시험용: 화면 문구 함수(남은 날 말) — node 테스트나 콘솔에서 확인할 수 있어요
   window.PureoApp = { dueWord, dueTone, similar, reassuring };

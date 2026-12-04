@@ -73,7 +73,7 @@
       <div id="panel-text" role="tabpanel" aria-labelledby="tab-text">
         <label for="doc" class="field-label">안내문이나 문자 내용을 붙여넣으세요</label>
         <textarea id="doc" rows="4" placeholder="예) 과태료 부과 사전통지 … 의견제출 기한: 12. 13.까지"></textarea>
-        <div class="input__meta"><span id="count">0자</span><button type="button" class="text-btn" id="clear" hidden>지우기</button></div>
+        <div class="input__meta"><span class="input__meta-l"><span id="count">0자</span><span class="input__hint" id="go-hint">글을 넣으면 아래 버튼이 켜져요</span></span><button type="button" class="text-btn" id="clear" hidden>지우기</button></div>
       </div>
 
       <div id="panel-photo" role="tabpanel" aria-labelledby="tab-photo" hidden>
@@ -95,9 +95,11 @@
 
       <button type="button" class="cta" id="go" aria-disabled="true" aria-describedby="go-hint">
         <span class="cta__label">쉬운 말로 풀기</span>
-        <span class="cta__hint" id="go-hint">위에 글을 넣으면 풀 수 있어요</span>
         <svg class="cta__arrow" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
+
+      <!-- 결과 미리보기: 실제 분석기로 예시 하나를 풀어 작게 보여 줘요(js/app.js 가 채워요). 넓은 화면에서는 왼쪽 소개 아래로 옮겨요 -->
+      <div class="peek" id="peek" hidden></div>
 
       <div class="samples">
         <p class="samples__label" id="samples-label">예시로 먼저 해 보기</p>
