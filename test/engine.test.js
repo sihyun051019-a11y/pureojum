@@ -1987,3 +1987,90 @@ test('9차 통합: 달력에 없는 날짜(12월 99일·13월·2월 30일·4월 
   const d = r.droppedSentences.find(x => /12월 99일/.test(x.text));
   assert.ok(d, JSON.stringify(r.droppedSentences)); assert.match(d.why, /날짜/);
 });
+
+/* ---------- 10차(일반화): 제3자 블라인드 평가가 보여 준 틀린 갈래 6가지 ---------- */
+test('10차 ① 벌칙·조건 문장의 금액(최대·이하·미이행 시)과 기준 금액(보증금액·대출금액·한도)은 낼 돈이 아니고, 내는 말에 붙은 금액이 금액 칸', () => {
+  const a = run('[○○보증] 반환보증 갱신 안내\n보증금액: 2억 3천만원\n갱신 보증료 287,000원을 2026.12.22.까지 납부하여 주십시오.\n미이행 시 과태료 최대 30만원이 부과될 수 있습니다.');
+  assert.equal(a.amount && a.amount.value, 287000, JSON.stringify(a.amounts));
+  assert.ok(a.amounts.some(x => x.value === 230000000 && x.label === '기준 금액'));
+  assert.ok(a.amounts.some(x => x.value === 300000 && /나올 수 있는/.test(x.label)));
+  assert.match(a.summary, /28만 7천 원/); assert.equal(a.deadline.iso, '2026-12-22');
+  const b = run('[○○구청] 옥외광고물 신고 안내\n광고물을 설치하신 경우 2026년 12월 20일까지 신고하여 주십시오.\n신고하지 아니한 경우 과태료 5만원 이하가 부과됩니다.\n문의 02-111-2222');
+  assert.equal(b.amount, null); assert.equal(b.direction, 'reply'); assert.notEqual(b.type.key, 'fine');
+  const c = run('[○○시 건축과] 점검 수수료 납부 안내\n점검 수수료 180,000원을 2026년 12월 29일까지 가상계좌로 납부하여 주십시오.\n내지 않으면 과태료 최대 300만원이 부과될 수 있습니다.');
+  assert.equal(c.amount && c.amount.value, 180000, '내는 말에 붙은 수수료는 낼 돈'); assert.equal(c.direction, 'pay');
+});
+test('10차 ② 하이픈·점·빗금·두 자리 해·줄표 날짜를 어디서나 같게 읽어요', () => {
+  const iso = t => run(t).dates.map(d => d.iso);
+  assert.deepEqual(iso('만기일: 2027-01-10'), ['2027-01-10']);
+  assert.deepEqual(iso('기한 2027/01/15까지'), ['2027-01-15']);
+  assert.deepEqual(iso('점검일: 26.12.16'), ['2026-12-16']);
+  assert.deepEqual(iso('기한 2026–12–18'), ['2026-12-18'], 'PDF에서 복사한 줄표');
+  assert.deepEqual(iso('검사 기간은 12.1~12.30 입니다'), ['2026-12-01', '2026-12-30']);
+  const s = run('[○○은행] 정기적금 만기 안내\n상품명: 행복적금\n만기일: 2027-01-10\n만기 예상 수령액: 3,120,000원\n만기일 이후 해지하시면 연결계좌로 입금됩니다.');
+  assert.equal(s.deadline && s.deadline.iso, '2027-01-10'); assert.equal(s.direction, 'receive'); assert.equal(s.amount.value, 3120000);
+  assert.notEqual(s.type.key, 'notice', '여러 줄 안내문은 통장 알림 문자가 아니에요');
+  // 생년월일(19xx년)은 올해·내년 날짜로 읽지 않아요
+  assert.ok(!run('생년 1985년 3월 4일. 12월 10일 진료 예약').dates.some(d => d.iso === '2027-03-04'));
+  const ocr = E.analyze('납부기한: 2026-12-28', { today: TODAY, ocr: true });
+  assert.equal(ocr.dates[0].iso, '2026-12-28');
+});
+test('10차 ③ 주 마감은 주된 할 일의 날짜: 못 오면 대체·부재 시 연락·이의 낼 수 있음은 다른 방법, 일정만 있는 알림은 마감 없음, 사기 문자의 ~까지는 읽음', () => {
+  const a = run('[○○구청] 자원봉사자 소양교육 출석 안내\n교육일시: 2026년 12월 9일(수) 14:00\n반드시 참석 바랍니다. 참석하지 못하는 분은 12월 16일까지 온라인 교육으로 대체할 수 있습니다.\n문의 02-000-0000');
+  assert.equal(a.deadline.iso, '2026-12-09'); assert.equal(a.direction, 'reply'); assert.ok(!/12월 16일/.test(a.summary.split('.')[1] || ''), a.summary);
+  const b = run('[○○시] 주민 설명회 개최\n일시: 2026-12-18 19:00\n장소: 주민센터 3층\n참석이 어려운 분은 12월 24일까지 의견서를 제출하실 수 있습니다.');
+  assert.equal(b.deadline.iso, '2026-12-18');
+  assert.ok(!b.dates.some(d => d.label === '위반한 날'), "'일시:'는 위반한 날이 아니에요");
+  const c = run('[○○구청 청소과] 대형폐기물 수거 요일 변경 안내\n2026. 12. 21.부터 수거 요일이 수요일로 바뀝니다.\n문의 02-222-3333');
+  assert.equal(c.deadline, null); assert.equal(c.direction, 'info'); assert.ok(!/소송|법원/.test(c.summary));
+  const d = run('[도시가스] 안전점검 방문 안내\n점검일: 26.12.16 (오후 1시~5시)\n부재 시 26.12.22까지 고객센터로 연락하여 다시 날짜를 잡아 주세요.');
+  assert.equal(d.deadline.iso, '2026-12-16');
+  const s = run('[국민건강보험] 환급금 158,000원 미수령. 12월 8일까지 신청하지 않으면 소멸. 신청: nhis-refund.kr-go.top');
+  assert.equal(s.scam.level, 'high'); assert.equal(s.deadline && s.deadline.iso, '2026-12-08');
+});
+test('10차 ④ 기관 이름·서류 목록·벌칙 문장 하나로 종류가 뒤집히지 않아요(정기검사는 검찰 사칭이 아니에요)', () => {
+  const a = run('[○○구청] 장애 정도 재판정 안내\n2027년 1월 15일까지 장애진단서를 행정복지센터에 제출하십시오.\n심사는 국민연금공단에서 하며, 결과는 우편으로 알려 드립니다.\n문의: 국민연금공단 1355');
+  assert.notEqual(a.type.key, 'pension'); assert.equal(a.direction, 'reply'); assert.ok(!/보험료/.test(a.summary), a.summary);
+  const b = run('[○○동 행정복지센터] 주거급여 신청 서류 안내\n아래 서류를 2026년 12월 21일까지 제출해 주십시오.\n제출 서류: 신분증, 임대차계약서 사본, 통장 사본\n문의 02-000-7788');
+  assert.notEqual(b.type.key, 'lease'); assert.ok(!/집주인/.test(b.summary), b.summary); assert.equal(b.direction, 'reply');
+  for (const url of ['www.cyberts.kr', 'www.kotsa.or.kr']) {
+    const c = run(`[한국교통안전공단] 자동차 정기검사 안내\n정기검사 유효기간이 2027년 1월 20일 만료됩니다.\n가까운 검사소에 예약 후 방문하세요. 예약: ${url} 또는 1577-0990\n검사를 받지 않으면 과태료가 부과되며 최대 60만원까지 부과됩니다.`);
+    assert.equal(c.scam.level, 'low', url + ' ' + c.scam.reasons.join(' / ')); assert.notEqual(c.scam.impersonates, 'prosecutor'); assert.equal(c.amount, null);
+  }
+  // 진짜 검사(檢事) 사칭은 그대로 잡아요
+  assert.equal(run('서울중앙지검 김민수 검사입니다. 귀하 계좌가 범죄에 연루되어 안전계좌로 이체해야 합니다. 010-1234-5678').scam.level, 'high');
+  const d = run('[○○고용센터] 실업인정 출석 안내\n구직급여 수급자는 실업인정일에 출석하여야 합니다.\n실업인정일: 2026년 12월 14일(월) 10:00\n출석하지 않으면 구직급여가 지급되지 않습니다.');
+  assert.equal(d.direction, 'reply', '실업인정 출석은 답하기(받기 아님)');
+  assert.equal(run('[고용24] 구직급여 1,280,000원이 12월 9일 계좌로 입금될 예정입니다.').direction, 'receive');
+});
+test('10차 ⑤ 제출·신청·출석 부탁은 답하기, 서류를 "내 주세요"는 돈 내기가 아니에요, 동의서 + 계좌 참가비는 돈 내기이고 할 일에 둘 다', () => {
+  const a = run('[○○구청 노인복지과] 기초연금 확인조사 안내\n금융정보 제공 동의서를 작성하여 2026년 12월 24일까지 행정복지센터에 내 주시기 바랍니다.\n제출하지 않으면 지급이 정지될 수 있습니다.');
+  assert.equal(a.direction, 'reply'); assert.equal(a.deadline && a.deadline.iso, '2026-12-24'); assert.ok(!a.dates.some(d => d.label === '보낸 날'));
+  const b = run('[○○아파트 관리사무소] 계량기 보온재 신청 안내\n보온재가 필요한 세대는 12월 11일까지 관리사무소에 신청해 주세요.\n보온재 값 3,000원은 관리비에 함께 부과됩니다.\n문의 031-000-0000');
+  assert.equal(b.direction, 'reply'); assert.ok(!/고지서/.test(b.summary), b.summary);
+  const c = run('[햇살어린이집] 현장학습 안내\n참가 동의서를 12월 10일까지 제출해 주세요.\n체험비 12,000원은 12월 10일까지 아래 계좌로 보내 주세요.\n신한 110-123-456789 (예금주 햇살어린이집)');
+  assert.equal(c.direction, 'pay'); assert.equal(c.amount.value, 12000);
+  assert.ok(c.actions.some(x => /동의서/.test(x)) && c.actions.some(x => /체험비|12,000|1만 2천/.test(x)), c.actions.join(' / '));
+  const d = run('[○○초등학교] 졸업앨범 신청 안내\n신청서를 12월 11일까지 담임선생님께 제출해 주세요.\n앨범비 35,000원은 12월 18일에 스쿨뱅킹으로 출금됩니다.');
+  assert.notEqual(d.type.key, 'notice', '신청서를 내라는 글은 통장 알림이 아니에요');
+  // 고지서의 '자동이체를 신청하세요'는 곁가지라 그대로 돈 내기예요
+  assert.equal(run('[한국전력] 12월 전기요금 52,310원 납기일 12/26. 자동이체를 신청하세요.').direction, 'pay');
+});
+test('10차 ⑥ 어린이집·학교·아파트 계좌 안내(링크·서두름 없음)는 사기 낮음, 원장 휴대폰이 있어도', () => {
+  for (const t of [
+    '[햇살어린이집] 겨울 현장학습 안내\n참가 동의서를 12월 10일까지 제출해 주세요.\n체험비 12,000원은 12월 10일까지 아래 계좌로 보내 주세요.\n신한 110-123-456789 (예금주 햇살어린이집)\n문의 원장 010-2345-6789',
+    '○○초등학교 현장체험학습 안내\n참가비 18,000원은 12월 11일까지 스쿨뱅킹 계좌(농협 301-1234-5678-91)로 입금해 주십시오.\n문의 교무실 02-345-6789',
+    '[○○아파트 관리사무소] 동대표 선거 안내\n12월 15일 투표에 참여해 주세요. 선거관리비 분담금 2,000원은 관리비에 함께 부과됩니다.'
+  ]) assert.equal(run(t).scam.level, 'low', t.split('\n')[0]);
+});
+test('10차 요약과 금액·마감 칸은 같은 선택: 요약이 칸의 금액·날짜를 빠뜨리지 않아요', () => {
+  const r = run('[○○주택보증] 전세보증금반환보증 갱신 안내\n보증금액: 1억 5천만원\n보증기간 만기일: 2027-01-10\n갱신 보증료: 312,500원\n납부기한: 2026-12-28\n가상계좌(국민) 123-456-7890123 으로 납부해 주시기 바랍니다.');
+  assert.equal(r.amount.value, 312500); assert.equal(r.deadline.iso, '2026-12-28');
+  assert.match(r.summary, /31만 2,500원/); assert.match(r.summary, /12월 28일/); assert.ok(!/1억 5천만 원/.test(r.summary));
+});
+test('10차 평가셋 gen2(블라인드 갈래로 새로 쓴 30건): 방향·사기·주 마감·주 금액 네 칸 모두 맞음', () => {
+  const { evaluate, GEN2 } = require('./eval-set/run.js');
+  const res = evaluate(GEN2);
+  assert.equal(res.all, res.n, res.rows.filter(x => !x.all).map(x => `${x.id}: ${x.got} ${x.why || ''}`).join('\n'));
+  assert.equal(res.cm.fp, 0); assert.equal(res.cm.fn, 0);
+});

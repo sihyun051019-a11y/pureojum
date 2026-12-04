@@ -478,7 +478,8 @@
       const doubt = /^0/.test(head) && t.replace(/\D/g, '').length < 11 && !AREA_OK.test(head) ? '앞자리(지역번호)가 이상해요' : '';
       add('전화번호', t, doubt);
     }
-    for (const m of text.matchAll(/(?:\d{4}\s*[.\-년]\s*)?\d{1,2}\s*[.\-/월]\s*\d{1,2}\s*(?:일|\.)?(?:\s*\([월화수목금토일]\))?/g)) {
+    // 10차: 2027/01/10·26.12.16 처럼 빗금·두 자리 해로 쓴 날짜도 한 덩어리로 보여 줘요(분석기 날짜 읽기와 같게)
+    for (const m of text.matchAll(/(?:(?:\d{4}|(?<!\d)\d{2})\s*[.\-/년]\s*)?\d{1,2}\s*[.\-/월]\s*\d{1,2}\s*(?:일|\.)?(?:\s*\([월화수목금토일]\))?/g)) {
       const t = m[0].trim();
       if (/^\d{1,2}[.\-]\d{1,2}$/.test(t) && /\d{3,}/.test(text.slice(m.index - 1, m.index + t.length + 1))) continue;
       if ([...seen].some(k => k.startsWith('전화번호') && k.includes(t))) continue;

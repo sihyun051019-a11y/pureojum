@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* 평가셋 채점: node test/eval-set/run.js  (--md 를 붙이면 README 표 모양으로, --wrong 을 붙이면 틀린 것만,
- * --holdout 은 처음 보는 입력 v2, --v3 은 처음 보는 입력 v3, --v4 는 5차 심사 입력 v4, --lay1 은 일반인 평가단 1차·6차 심사 입력, --lay2 는 일반인 평가단 2차 입력, --lay3 은 일반인 평가단 3차 입력, --gen 은 일반화 검사용 처음 보는 종류 15건, --all 은 v1+v2+v3+v4+lay1+lay2+lay3+gen)
+ * --holdout 은 처음 보는 입력 v2, --v3 은 처음 보는 입력 v3, --v4 는 5차 심사 입력 v4, --lay1 은 일반인 평가단 1차·6차 심사 입력, --lay2 는 일반인 평가단 2차 입력, --lay3 은 일반인 평가단 3차 입력, --gen 은 일반화 검사용 처음 보는 종류 15건, --gen2 는 일반화 검사 2차 30건(방향·사기·주 마감·주 금액 네 칸), --all 은 v1+v2+v3+v4+lay1+lay2+lay3+gen+gen2)
  * lay1 의 check(r) 는 종류·방향·사기 단계 밖에서 꼭 맞아야 할 것(할 일·금액 내역·날짜)을 봐요. 틀리면 '모두 맞음'에서 빠져요.
  * 종류·방향·사기 단계 정확도, 사기 '높음' 혼동행렬, 개인정보 가리기 누출 수를 세요. 기준일 2026-12-04. */
 const E = require('../../js/engine.js');
@@ -12,6 +12,7 @@ const LAY1 = require('./holdout-lay1.js');
 const LAY2 = require('./holdout-lay2.js');
 const LAY3 = require('./holdout-lay3.js');
 const GEN = require('./holdout-gen.js');
+const GEN2 = require('./holdout-gen2.js');
 const TODAY = '2026-12-04T09:00:00';
 
 const ok = (want, got) => Array.isArray(want) ? want.includes(got) : want === got;
@@ -22,14 +23,19 @@ function evaluate(cases = CASES) {
   let leaks = 0, piiTotal = 0;
   for (const c of cases) {
     const r = E.analyze(c.text, { today: TODAY, ocr: !!c.ocr });
-    const type = ok(c.expect.type, r.type.key), dir = ok(c.expect.direction, r.direction), scam = ok(c.expect.scam, r.scam.level);
+    // gen2: 종류는 채점하지 않고(expect.type 없음) 주 마감·주 금액 칸을 봐요(블라인드 평가와 같은 네 칸)
+    const type = !('type' in c.expect) || ok(c.expect.type, r.type.key), dir = ok(c.expect.direction, r.direction), scam = ok(c.expect.scam, r.scam.level);
     const masked = E.maskPersonal(c.text).text;
     const leaked = (c.pii || []).filter(p => masked.includes(p));
     leaks += leaked.length; piiTotal += (c.pii || []).length;
     const isScam = c.kind === 'scam' && [].concat(c.expect.scam).includes('high'), saidHigh = r.scam.level === 'high';
     cm[isScam ? (saidHigh ? 'tp' : 'fn') : (saidHigh ? 'fp' : 'tn')]++;
     let why = null;
+    const fieldWhy = [];
+    if ('deadline' in c.expect && !ok(c.expect.deadline, r.deadline ? r.deadline.iso : null)) fieldWhy.push(`마감 ${r.deadline ? r.deadline.iso : '없음'} (기대 ${[].concat(c.expect.deadline).map(v => v === null ? '없음' : v).join('|')})`);
+    if ('amount' in c.expect && !ok(c.expect.amount, r.amount ? r.amount.value : null)) fieldWhy.push(`금액 ${r.amount ? r.amount.value : '없음'} (기대 ${[].concat(c.expect.amount).map(v => v === null ? '없음' : v).join('|')})`);
     if (typeof c.check === 'function') { try { why = c.check(r); } catch (e) { why = 'check 오류: ' + e.message; } }
+    if (fieldWhy.length) why = [fieldWhy.join('; '), why].filter(Boolean).join('; ');
     rows.push({ id: c.id, kind: c.kind, type, dir, scam, deep: !why, why, all: type && dir && scam && !why, got: `${r.type.key}/${r.direction}/${r.scam.level}`, leaked });
   }
   const n = rows.length;
@@ -45,7 +51,7 @@ function evaluate(cases = CASES) {
 function pct(a, b) { return b ? `${Math.round(a / b * 1000) / 10}%` : '-'; }
 
 if (require.main === module) {
-  const set = process.argv.includes('--holdout') ? HOLDOUT : process.argv.includes('--v3') ? V3 : process.argv.includes('--v4') ? V4 : process.argv.includes('--lay1') ? LAY1 : process.argv.includes('--lay2') ? LAY2 : process.argv.includes('--lay3') ? LAY3 : process.argv.includes('--gen') ? GEN : process.argv.includes('--all') ? CASES.concat(HOLDOUT, V3, V4, LAY1, LAY2, LAY3, GEN) : CASES;
+  const set = process.argv.includes('--holdout') ? HOLDOUT : process.argv.includes('--v3') ? V3 : process.argv.includes('--v4') ? V4 : process.argv.includes('--lay1') ? LAY1 : process.argv.includes('--lay2') ? LAY2 : process.argv.includes('--lay3') ? LAY3 : process.argv.includes('--gen2') ? GEN2 : process.argv.includes('--gen') ? GEN : process.argv.includes('--all') ? CASES.concat(HOLDOUT, V3, V4, LAY1, LAY2, LAY3, GEN, GEN2) : CASES;
   const res = evaluate(set);
   const md = process.argv.includes('--md');
   if (md) {
@@ -67,4 +73,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { evaluate, TODAY, CASES, HOLDOUT, V3, V4, LAY1, LAY2, LAY3, GEN };
+module.exports = { evaluate, TODAY, CASES, HOLDOUT, V3, V4, LAY1, LAY2, LAY3, GEN, GEN2 };
