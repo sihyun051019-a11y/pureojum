@@ -7,17 +7,26 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231f3a5f'/%3E%3Cpath d='M8 36c4-12 14-17 20-13 5 3 3 11-3 11s-7-9-1-12c6-3 12 1 15 6 2 3 4 4 8 4h9' fill='none' stroke='%23ffd166' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/font/pretendardvariable-dynamic-subset.css">
 <link rel="stylesheet" href="css/app.css">
+<script>
+  // 첫 화면에서 고른 글씨 크기·진하게 보기를 여기서도 그대로 써요
+  try {
+    var f = JSON.parse(localStorage.getItem('pureojum:font'));
+    if ([0, 1, 2, 3].indexOf(f) >= 0) document.documentElement.dataset.font = String(f);
+    var c = JSON.parse(localStorage.getItem('pureojum:contrast'));
+    if (c === true || (c == null && matchMedia('(prefers-contrast: more)').matches)) document.documentElement.dataset.contrast = 'more';
+  } catch (e) {}
+</script>
 <style>
   .g h1 { font-size: 1.6em; margin: 22px 0 6px; letter-spacing: -.02em; }
-  .g h2 { font-size: 1.12em; margin: 28px 0 8px; color: var(--navy); }
+  .g h2 { font-size: 1.12em; margin: 28px 0 8px; color: var(--accent); }
   .g ol, .g ul { padding-left: 1.2em; margin: 0; }
   .g li { margin: 6px 0; }
   .g .card { margin: 12px 0; }
   .g dl { margin: 0; display: grid; gap: 10px; }
-  .g dt { font-weight: 800; color: var(--navy); }
+  .g dt { font-weight: 800; color: var(--accent); }
   .g dd { margin: 2px 0 0; color: var(--ink-2); }
   .g .note { font-size: var(--small); color: var(--ink-3); }
-  .back { display: inline-flex; align-items: center; min-height: var(--tap); padding: 0 16px; border-radius: 12px; background: var(--navy); color: #fff; font-weight: 750; text-decoration: none; }
+  .back { display: inline-flex; align-items: center; min-height: var(--tap); padding: 0 16px; border-radius: 12px; background: var(--primary); color: var(--on-primary); font-weight: 750; text-decoration: none; }
 </style>
 </head>
 <body>
@@ -42,42 +51,56 @@
 <li>맨 위 큰 카드에 요약, <b>가장 먼저 할 일</b>, 마감일, 금액이 나와요.</li>
 <li><b>마감일을 달력에 넣기</b>, <b>소리로 듣기</b>, <b>가족에게 물어보기</b>를 눌러 보세요.</li>
 <li>「수상한 택배 문자」 예시를 누르면 사기 경고가 어떻게 뜨는지 볼 수 있어요.</li>
+<li>다른 예시는 <b>예시 더 보기</b>를 누르면 나와요.</li>
 </ol></div>
 
 <h2>내 안내문 넣기</h2>
 <div class="card"><ul>
 <li><b>글 붙여넣기</b>: 문자나 이메일 내용을 길게 눌러 복사하세요. 입력칸에 붙여넣고 <b>쉬운 말로 풀기</b>를 누르세요.</li>
 <li><b>사진으로 넣기</b>: 종이 안내문을 찍거나 사진을 고르세요. 휴대폰 안에서 글자를 읽어 입력칸에 채워 줘요. 처음에는 읽기 도구를 받느라 조금 걸려요.</li>
-<li><b>글씨 크기</b>: 오른쪽 위 <b>보통 · 크게 · 아주 크게</b>를 누르세요. 휴대폰에서 글자를 크게 해 두었다면 그 크기도 따라가요.</li>
+<li><b>글씨 크기</b>: 위쪽 <b>보통 · 크게 · 더 크게 · 가장 크게</b>를 누르세요. 휴대폰에서 글자를 크게 해 두었다면 그 크기도 따라가요.</li>
+<li><b>진하게</b>: 글자와 테두리를 더 진하게 보여 줘요. 휴대폰에 '고대비'를 켜 두었다면 처음부터 진하게 보여요. 휴대폰이 어두운 화면이면 풀어줌도 어둡게 보여요.</li>
+<li>글을 넣기 전에는 큰 버튼에 <b>위에 글을 넣으면 풀 수 있어요</b>라고 나와요. 누르면 입력칸으로 가요.</li>
 <li>풀이가 나오면 입력칸은 <b>넣은 글</b> 한 줄로 접혀요. 틀린 글자를 고치려면 <b>고쳐서 다시 풀기</b>를 누르세요. 다른 안내문은 <b>새 안내문 넣기</b>를 누르세요.</li>
 </ul></div>
 
 <h2>풀이 결과 읽는 법</h2>
 <div class="card"><dl>
-<div><dt>사기 경고</dt><dd>사기 문자 신호를 찾으면 맨 위에 떠요. 가장 큰 글씨가 <b>하지 말아야 할 일</b>이에요. 왜 그렇게 봤는지는 <b>펼치기</b>를 누르면 보여요. 진짜 독촉장일 수도 있으면 "대표번호로 확인한 뒤 내세요"라고 알려 줘요.</dd></div>
-<div><dt>꼭 확인하세요</dt><dd>돈이나 법이 걸린 안내문이면, 결정하기 전에 확인할 것을 맨 위에 보여 줘요.</dd></div>
-<div><dt>AI 상태 띠</dt><dd>AI가 고쳐 쓰는 중인지, 다 고쳐 썼는지, 연결이 안 돼 기본 풀이인지 알려 줘요. 연결이 안 되면 남은 초를 보여 주고, 0초가 되면 <b>다시 시도</b>를 누르세요.</dd></div>
-<div><dt>큰 카드</dt><dd>무슨 안내문인지, 가장 먼저 할 일, 마감일, 금액을 한곳에 모았어요. 마감일은 "9일 남음"처럼 말로 알려 주고, 3일 안이면 "급해요"라고 표시해요.</dd></div>
-<div><dt>받은 안내문 → 풀어 쓴 말</dt><dd>원문의 어려운 낱말 수와 한 문장 길이를, 풀어 쓴 문장과 나란히 보여 줘요.</dd></div>
-<div><dt>1 내가 할 일</dt><dd>체크하면 이 기기에 기억돼요.</dd></div>
-<div><dt>2 안 하면 생기는 일</dt><dd>문서 종류별로 관련 법 근거와 함께 알려 줘요.</dd></div>
-<div><dt>3 물어볼 곳</dt><dd>누르면 바로 전화가 걸려요. 사기 의심 문자 속 번호는 "걸지 마세요"로 표시하고, 눌러도 걸리지 않아요.</dd></div>
-<div><dt>다른 언어로 보기</dt><dd>AI가 다 고쳐 쓰면 요약을 English, Tiếng Việt, 中文으로 볼 수 있어요.</dd></div>
+<div><dt>사기 경고</dt><dd>사기 문자 신호를 찾으면 맨 위에 빨간 카드가 떠요. 가장 큰 글씨가 <b>하지 말아야 할 일</b>이에요. 왜 그렇게 봤는지는 <b>펼치기</b>를 누르면 보여요. 진짜 독촉장일 수도 있으면 "대표번호로 확인한 뒤 내세요"라고 알려 줘요.</dd></div>
+<div><dt>큰 카드</dt><dd>무슨 안내문인지, 가장 먼저 할 일, 마감일, 금액을 한곳에 모았어요. 확인할 것이 있으면 카드 아래에 <b>노란 줄</b>로 보여 줘요.</dd></div>
+<div><dt>카드 위 띠 색</dt><dd>마감이 3일 안이면 빨강 "급해요", 7일 안이면 주황 "곧 마감", 지났으면 회색 "마감 지남"이에요. 색과 함께 글자로도 써 줘요.</dd></div>
+<div><dt>AI 상태 줄</dt><dd>큰 카드 바로 아래 한 줄로 알려 줘요. AI를 안 켰으면 <b>AI로 더 쉽게 보기</b>를 누를 수 있어요. 연결이 안 되면 남은 초를 보여 주고, 0초가 되면 <b>다시 시도</b>를 누르세요.</dd></div>
+<div><dt>이렇게 풀었어요</dt><dd>받은 안내문의 실제 문장 하나와, 그 문장을 풀어 쓴 말을 나란히 보여 줘요.</dd></div>
+<div><dt>그다음 할 일</dt><dd>가장 먼저 할 일 다음에 할 일이에요. 체크하면 이 기기에 기억돼요.</dd></div>
+<div><dt>안 하면 생기는 일</dt><dd>꼭 알아야 할 두 문장만 보여 줘요. 자세한 숫자와 법 근거는 <b>자세히 보기</b>를 누르세요.</dd></div>
+<div><dt>물어볼 곳</dt><dd>가장 알맞은 번호 하나를 큰 <b>전화하기</b> 버튼으로 보여 줘요. 다른 번호는 <b>더 보기</b>에 있어요. 사기 의심 문자 속 번호는 "걸지 마세요"로 표시하고, 눌러도 걸리지 않아요.</dd></div>
+<div><dt>마감일을 달력에 넣기</dt><dd>마감일이 있으면 화면 아래에 늘 붙어 있어요.</dd></div>
+<div><dt>다른 언어로 보기</dt><dd>English, Tiếng Việt, 中文으로 짧게 볼 수 있어요. <b>이 말로 듣기</b>를 누르면 그 나라 말로 읽어 줘요(휴대폰에 그 언어 목소리가 있어야 해요). 사기 의심 문자는 정해 둔 경고문만 보여 줘요.</dd></div>
 <div><dt>어려운 낱말 풀이 · 문장마다 쉬운 말로 보기</dt><dd>줄 전체를 누르면 펼쳐지고, 다시 누르면 접혀요.</dd></div>
 <div><dt>더 궁금한 것 물어보기</dt><dd>"안 하면 어떻게 돼요?" 같은 빠른 질문은 누르자마자 답이 나와요. 직접 쓴 질문은 AI가 문서를 보고 답해요.</dd></div>
 </dl></div>
 
 <h2>AI와 개인정보</h2>
 <div class="card"><ul>
-<li>먼저 이 휴대폰 안에서 안내문을 읽고 바로 결과를 보여 줘요. <b>AI가 한 번 더 쉽게 고쳐 써요</b>가 켜져 있으면 AI가 문장을 더 쉽게 고쳐 써요.</li>
+<li>먼저 이 휴대폰 안에서 안내문을 읽고 바로 결과를 보여 줘요. AI는 <b>처음에는 꺼져 있어요</b>.</li>
+<li><b>AI로 한 번 더 쉽게 고쳐 쓰기</b>를 켜면, 무엇을 어디로 보내는지 먼저 알려 드려요. <b>AI 켜기</b>를 눌러야 켜져요. 언제든 다시 끌 수 있어요.</li>
 <li>AI가 쓴 문장에 원문에 없는 금액·날짜·전화번호가 있으면 그 문장은 버리고 기본 풀이를 써요.</li>
+<li>"안전해요", "믿어도 돼요", "눌러도 돼요" 같은 말도 AI에게서 받지 않아요. 사기 문자가 AI를 속이려 해도 이런 말이 화면에 나오지 않게 해요.</li>
 <li>AI에 보내기 전에 이름·주민등록번호·휴대폰 번호·계좌번호·차량번호 같은 개인정보를 가려요. <b>AI에 보내는 글 보기</b>로 실제로 보내는 글을 확인할 수 있어요. 질문에 쓴 이름·번호도 가린 뒤에 보내요.</li>
 <li>무료 AI는 한 번 쓰면 잠깐 기다려야 해요. 그동안은 기본 풀이를 보여 줘요.</li>
+<li>질문에는 이름·전화번호를 쓰지 마세요. 써도 가린 뒤에 보내요.</li>
 <li>사진은 휴대폰 밖으로 보내지 않아요. 넣은 글은 저장하지 않아요.</li>
 </ul></div>
 
 <h2>풀 수 있는 안내문</h2>
 <p>과태료·범칙금 통지서, 세금 고지서, 건강보험료·연금 안내, 건강검진 안내, 집 계약(임대차) 안내, 법원·독촉 서류, 공과금·관리비, 주민센터 안내, 학교·어린이집 안내문, 약·병원 안내, 사기 문자.</p>
+
+<h2>눈이 불편하거나 화면 읽기를 쓰면</h2>
+<div class="card"><ul>
+<li>모든 버튼은 키보드 Tab 키로 옮겨 가고, Enter나 Space로 누를 수 있어요.</li>
+<li>풀이가 나오면 화면 읽기 프로그램이 "풀이가 나왔어요"와 사기 여부를 한 번 읽어 줘요.</li>
+<li>VoiceOver·TalkBack으로 실제 휴대폰에서 읽어 보는 점검은 아직 하지 못했어요. 불편한 점은 <a href="https://github.com/sihyun051019-a11y/pureojum">소스 코드 페이지</a>에 알려 주세요.</li>
+</ul></div>
 
 <h2>꼭 알아 두세요</h2>
 <p>풀어줌은 읽는 것을 도와줘요. 법이나 세금을 따져 주지는 못해요.</p>

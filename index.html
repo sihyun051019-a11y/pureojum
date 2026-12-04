@@ -17,20 +17,28 @@
 <header class="top">
   <div class="wrap top__row">
     <a class="brand" href="./" aria-label="풀어줌, 어려운 안내문을 쉬운 말로. 처음으로">
-      <svg class="brand__mark" width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#1f3a5f"/><path d="M8 36c4-12 14-17 20-13 5 3 3 11-3 11s-7-9-1-12c6-3 12 1 15 6 2 3 4 4 8 4h9" fill="none" stroke="#ffd166" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg class="brand__mark" width="42" height="42" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#1f3a5f"/><path d="M8 36c4-12 14-17 20-13 5 3 3 11-3 11s-7-9-1-12c6-3 12 1 15 6 2 3 4 4 8 4h9" fill="none" stroke="#ffd166" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span class="brand__text"><b>풀어줌</b><small>어려운 안내문을 쉬운 말로</small></span>
     </a>
-    <div class="fontsize" role="group" aria-label="글씨 크기">
-      <button type="button" class="fontsize__btn" data-font="0" aria-pressed="true">보통</button>
-      <button type="button" class="fontsize__btn fontsize__btn--lg" data-font="1" aria-pressed="false">크게</button>
-      <button type="button" class="fontsize__btn fontsize__btn--xl" data-font="2" aria-pressed="false">아주<br>크게</button>
+    <button type="button" class="contrast-btn" id="contrast" aria-pressed="false">
+      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>
+      진하게<span class="sr-only"> 보기</span>
+    </button>
+    <div class="settings">
+      <span class="fontsize__label" id="fontsize-label">글씨</span>
+      <div class="fontsize" role="group" aria-labelledby="fontsize-label">
+        <button type="button" class="fontsize__btn" data-font="0" aria-pressed="true">보통</button>
+        <button type="button" class="fontsize__btn" data-font="1" aria-pressed="false">크게</button>
+        <button type="button" class="fontsize__btn" data-font="2" aria-pressed="false">더 크게</button>
+        <button type="button" class="fontsize__btn" data-font="3" aria-pressed="false">가장 크게</button>
+      </div>
     </div>
   </div>
 </header>
 
 <main id="main" class="wrap">
   <section class="hero" id="hero">
-    <h1>어려운 안내문,<br><em>쉬운 말로 풀어 드려요</em></h1>
+    <h1>어려운 안내문,<br><em>쉬운 말로 풀어 드려요<svg class="untie-line" viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M3 18C8 6 22 3 26 11c3 6-6 10-9 5s4-11 12-9c6 1.5 9 7 15 7H297" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg></em></h1>
     <p class="hero__sub">할 일·마감일·금액·사기 신호를 한눈에 정리해요.</p>
   </section>
 
@@ -72,9 +80,10 @@
         </div>
       </div>
 
-      <button type="button" class="cta" id="go" disabled>
-        <span>쉬운 말로 풀기</span>
-        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <button type="button" class="cta" id="go" aria-disabled="true" aria-describedby="go-hint">
+        <span class="cta__label">쉬운 말로 풀기</span>
+        <span class="cta__hint" id="go-hint">위에 글을 넣으면 풀 수 있어요</span>
+        <svg class="cta__arrow" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
 
       <div class="samples">
@@ -84,9 +93,9 @@
 
       <div class="ai-opt">
         <label class="switch">
-          <input type="checkbox" id="use-ai" checked>
+          <input type="checkbox" id="use-ai" aria-describedby="ai-desc">
           <span class="switch__ui" aria-hidden="true"></span>
-          <span class="switch__text"><b>AI가 한 번 더 쉽게 고쳐 써요</b><small>이름·주민번호·휴대폰·계좌·차량번호는 가린 뒤에 보내요.</small></span>
+          <span class="switch__text"><b>AI로 한 번 더 쉽게 고쳐 쓰기 <span class="switch__state" id="ai-state">(꺼짐)</span></b><small id="ai-desc">처음 켤 때 무엇을 보내는지 먼저 알려 드려요. 이름·번호는 가린 뒤에 보내요.</small></span>
         </label>
         <button type="button" class="text-btn ai-opt__mask" id="show-mask">AI에 보내는 글 보기(가린 부분)</button>
       </div>
@@ -101,7 +110,7 @@
     <h2 id="how-title">이렇게 풀어요</h2>
     <ol class="how__list">
       <li><b>1. 이 휴대폰 안에서 먼저 읽어요</b><span>날짜·금액·전화번호·링크를 찾고, 문서 종류와 사기 신호를 살펴요. 인터넷이 끊겨도 돼요.</span></li>
-      <li><b>2. AI가 한 번 더 쉽게 고쳐 써요</b><span>이름·번호를 가린 글만 AI에 보내요. 원문에 없는 금액·날짜·번호가 나오면 그 문장은 버려요.</span></li>
+      <li><b>2. 원하면 AI가 한 번 더 쉽게 고쳐 써요</b><span>켤 때만 써요. 이름·번호를 가린 글만 AI에 보내요. 원문에 없는 숫자나 "안전해요" 같은 말이 나오면 그 문장은 버려요.</span></li>
       <li><b>3. 바로 할 수 있어요</b><span>마감일을 달력에 넣고, 소리로 듣고, 가족에게 보내 물어볼 수 있어요.</span></li>
     </ol>
     <p class="how__note">풀어줌은 읽는 것을 도와줘요. 법이나 세금을 따져 주지는 못해요. 돈을 내거나 계약하기 전에는 보낸 기관에 전화해서 한 번 더 확인하세요. 넣은 글과 사진은 저장하지 않아요.</p>
@@ -131,7 +140,26 @@
   <form method="dialog"><button type="submit" class="cta cta--sm">닫기</button></form>
 </dialog>
 
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<dialog id="ai-dialog" class="dialog" aria-labelledby="ai-title" aria-describedby="ai-dialog-desc">
+  <h2 id="ai-title">AI를 켜기 전에 알려 드려요</h2>
+  <div id="ai-dialog-desc">
+    <p class="dialog__help">켜면 안내문을 바깥 AI 서비스(Pollinations)에 보내요. 그 대신 더 쉬운 문장과 영어·베트남어·중국어 요약을 받아요.</p>
+    <ul>
+      <li>이름·주민번호·휴대폰·계좌·주소·차량번호는 가린 뒤에 보내요.</li>
+      <li>사진은 보내지 않아요. 넣은 글은 저장하지 않아요.</li>
+      <li>AI 말에 원문에 없는 숫자가 있으면 그 문장은 버려요.</li>
+      <li>언제든 다시 끌 수 있어요.</li>
+    </ul>
+  </div>
+  <form method="dialog" class="dialog__btns">
+    <button type="submit" class="cta cta--sm" value="yes" id="ai-yes">알겠어요. AI 켜기</button>
+    <button type="submit" class="cta cta--sm cta--ghost" value="no" autofocus>켜지 않기</button>
+  </form>
+</dialog>
+
+<div class="dock" id="dock" hidden><div class="dock__in" id="dock-in"></div></div>
+
+<div class="toast" id="toast" aria-hidden="true"></div>
 
 <script src="js/glossary.js"></script>
 <script src="js/engine.js"></script>

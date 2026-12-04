@@ -238,7 +238,7 @@ test('심사4-4 범칙금: 10일·120%·즉결심판, 20% 감경 없음', () => 
   const r = run(DOCS.ticket);
   assert.equal(r.subtype, 'penalty_ticket');
   assert.match(r.ifIgnore, /10일/);
-  assert.match(r.ifIgnore, /120%/);
+  assert.match(r.ifIgnoreDetail, /120%/, '자세한 비율은 ifIgnoreDetail 로 옮겼어요');
   assert.match(r.ifIgnore, /즉결심판/);
   assert.match(r.basis, /도로교통법 제164조/);
   assert.ok(!/질서위반행위규제법/.test(r.basis));
@@ -339,14 +339,14 @@ test('심사5-1 "내 주세요" 대신 목적어를 살린 "~내세요"', () => 
 });
 test('심사5-2·9 "내는 마감일" 같은 만든 말 없음, 조사 바르게', () => {
   const s = E.plainify('과태료 부과 후 납부기한 경과 시 가산금 및 중가산금이 부과됩니다.');
-  assert.equal(s, '과태료가 정해진 뒤 마감일이 지나면 가산금과 중가산금이 붙어요.');
+  assert.equal(s, '과태료가 정해진 뒤 마감일이 지나면 돈이 더 붙어요.');
   assert.ok(!E.plainify('귀하의 차량이 위반하였으므로').includes('받는 분의'));
 });
-test('심사5-3 내원·사전·감경·송달·N분의 M', () => {
+test('심사5-3 내원·사전·감경·송달·N분의 M(2차: 채무자·분변잠혈검사도 풀어 씀)', () => {
   assert.equal(E.plainify('신분증을 필히 지참하시고 검진기관에 사전 예약 후 내원하시기 바랍니다.'), '신분증을 꼭 챙기고 검진기관에 미리 예약한 뒤 찾아가세요.');
   assert.equal(E.plainify('과태료의 100분의 20을 감경합니다.'), '과태료의 20%를 깎아 줘요.');
-  assert.equal(E.plainify('채무자는 이 명령이 송달된 날부터 2주일 이내에 이의신청을 할 수 있습니다.'), '채무자는 이 명령을 받은 날부터 2주 안에 이의신청을 할 수 있어요.');
-  assert.equal(E.plainify('대장암 검진은 분변잠혈검사로 시행되며 채변 용기를 지참하여 주시기 바랍니다.'), '대장암 검진은 분변잠혈검사로 하며 대변 담는 통을 챙겨 오세요.');
+  assert.equal(E.plainify('채무자는 이 명령이 송달된 날부터 2주일 이내에 이의신청을 할 수 있습니다.'), '나(서류를 받은 사람)는 이 명령을 받은 날부터 2주 안에 이의신청을 할 수 있어요.');
+  assert.equal(E.plainify('대장암 검진은 분변잠혈검사로 시행되며 채변 용기를 지참하여 주시기 바랍니다.'), '대장암 검사는 대변을 조금 가져가서 하는 검사예요. 대변 담는 통을 챙겨 오세요.');
 });
 test('심사5-4 할 일은 "~하세요"로 끝남', () => {
   for (const id of ['fine', 'tax', 'checkup', 'court']) {
@@ -551,4 +551,403 @@ test('통합: ai.explain 이 버린 faq·번역 수를 dropped 로 알려 줌', 
   assert.equal(r.translations.en, undefined);
   assert.equal(r.dropped, 2);
   delete globalThis.fetch;
+});
+
+/* =====================================================================
+ * 2차 심사(심사위원 3·4·5)가 직접 넣어 본 입력 중 틀렸던 것 → 회귀 테스트
+ * ===================================================================== */
+const R2 = {
+  loan1: '저금리 대환대출 가능 선입금 필요 카톡 ID kakao999 http://t.me/loanx',
+  loan2: '[국민은행] 최대 5천만원 대출 승인 가능합니다. 수수료 30만원 먼저 입금 후 진행됩니다. https://kb-loan.co/apply',
+  loan3: '[Web발신] 정부지원 저금리 대출 승인 대상입니다. 보증보험료 50만원 선납 시 당일 3천만원 입금',
+  gift: '구글기프트카드 10만원권 5장 대리구매 부탁해 코드 사진 찍어서 보내줘',
+  rent: '계약만료일 2027-03-15, 월세 80만원을 90만원으로 인상하고자 합니다. 임대인 드림',
+  school: '가정통신문\n학부모님께, 12월 12일(금) 체험학습을 갑니다. 참가 여부를 12월 10일까지 담임에게 회신하여 주시기 바랍니다.',
+  pay1: '[Web발신] 쿠팡 결제 승인 899,000원 본인 아니면 02-111-2222 로 연락 바랍니다',
+  pay2: '[Web발신] 해외결제 승인 1,290,000원 본인이 아닌 경우 즉시 1566-7788 문의',
+  courtFake: '[대법원] 전자소송 출석요구서 사건번호 2026고단1234 확인 http://ecfs-scourt.co/a 미출석 시 체포영장',
+  refusal: '임대인 본인이 직접 거주하려 하므로 갱신 요구를 거절합니다. 만료 2027.1.20',
+  tenantReq: '임차인 김철수입니다. 주택임대차보호법 제6조의3에 따라 계약갱신을 요구합니다. 계약 만료일 2027.4.30.',
+  deposit: '임대차 계약이 끝났는데 보증금을 돌려받지 못했습니다. 임차권등기명령 신청 안내. 대항력 유지',
+  carInspect: '자동차 정기검사 안내\n검사 유효기간 만료일 2027.1.31. 기간 내 검사를 받으시기 바랍니다. 미수검 시 과태료 최고 30만원',
+  license: '운전면허 적성검사 갱신 안내 2026.12.31.까지 갱신하지 않으면 과태료가 부과됩니다.',
+  objection: '과태료 이의제기 안내: 부과 통지를 받은 날부터 60일 이내에 서면으로 이의제기할 수 있습니다.',
+  dunNoAmt: '과태료 납부 독촉장\n납부기한 2026.11.20.까지 납부하지 않았습니다. 즉시 납부 바랍니다.',
+  job: '재택알바 모집 하루 30만원 보장 선입금 후 텔레그램 @jobkr 로 연락',
+  lotto: '로또 당첨번호 공유방 VIP 입장 1등 당첨 보장 가입비 입금',
+  parcel: '[CJ대한통운] 주소 불명으로 배송이 보류되었습니다. 주소 확인 bit.ly/3abcd',
+  father: '아버지 나야 폰 액정 깨져서 수리 중이야 계좌 알려주세요',
+  fss: '[금융감독원] 고객님 계좌가 범죄에 연루되어 자산 보호 조치가 필요합니다 010-2222-3333',
+  cgt: '양도소득세 예정신고 안내 양도일이 속한 달의 말일부터 2개월 이내 신고·납부',
+  inherit: '상속포기 안내: 상속개시가 있음을 안 날부터 3개월 이내에 가정법원에 상속포기 신고를 할 수 있습니다.',
+  lapse: '보험료 미납으로 계약이 실효될 예정입니다. 2026.12.20.까지 보험료 52,000원을 납입하시기 바랍니다.',
+  hospital: '진료비 청구서 진료비 총액 128,000원 본인부담금 38,400원 수납 바랍니다',
+  cutoff: '전기요금 3개월 체납으로 단전 예정입니다. 2026.12.15.까지 납부하지 않으면 전기 공급이 중지됩니다. 한국전력',
+  taxArrears: '국세 체납액 1,450,000원 압류 예고 통지. 2026.12.20.까지 납부하지 않으면 재산을 압류합니다. 세무서',
+  certified: '내용증명\n발신인 홍길동\n귀하에게 빌려준 300만원을 2026.12.31.까지 갚을 것을 최고합니다.',
+  appeal: '행정심판 청구 안내: 처분이 있음을 안 날부터 90일 이내에 청구할 수 있습니다.',
+  // 정상 문서(오탐 방지)
+  realCard: '[신한카드] 승인 홍*동 12,000원 일시불 12/03 14:22 스타벅스 누적 340,000원',
+  realBank: '[Web발신]\n[KB국민] 12/03 14:22 출금 35,000원 잔액 1,234,560원 스타벅스',
+  realCourt: '[대법원] 전자소송 사건 2026가소12345 송달 안내 https://ecfs.scourt.go.kr 에서 확인하세요.',
+  realLoanAd: '(광고)[우리은행] 주택담보대출 금리 안내. 자세한 내용은 가까운 영업점이나 우리WON뱅킹 앱에서 확인하세요. 무료거부 080-000-0000'
+};
+
+test('심사3-1·4-6 선입금 대출 사기는 high, "사기 신호는 찾지 못했어요"가 나오지 않음', () => {
+  for (const k of ['loan1', 'loan2', 'loan3']) {
+    const r = run(R2[k]);
+    assert.equal(r.scam.level, 'high', k);
+    assert.equal(r.type.key, 'smishing', k);
+    assert.ok(!/찾지 못했어요/.test(all(r) + r.scam.advice), k);
+    assert.match(r.scam.advice, /금융회사는 대출해 주기 전에/);
+  }
+  const ad = run(R2.realLoanAd);
+  assert.notEqual(ad.scam.level, 'high', '은행 대출 광고(선입금 요구 없음)는 high가 아님');
+  assert.ok(!/찾지 못했어요/.test(ad.scam.advice), '대출 권유 글에는 안심 문구를 쓰지 않음');
+});
+test('심사3-10 구글기프트·대리구매·코드 사진은 high', () => {
+  const r = run(R2.gift);
+  assert.equal(r.scam.level, 'high');
+  assert.ok(r.actions.some(a => /상품권을 사지 말고/.test(a)));
+});
+test('심사4-6 재택알바·로또 공유방·택배 주소불명+bit.ly·아버지 가족 사칭은 high', () => {
+  for (const k of ['job', 'lotto', 'parcel', 'father']) assert.equal(run(R2[k]).scam.level, 'high', k);
+  assert.match(run(R2.father).summary, /가족인 척/);
+});
+test('심사4-8 사칭 대상별 문구: 금감원 사칭에 "검찰·법원은"이 나오지 않음', () => {
+  const r = run(R2.fss);
+  assert.equal(r.scam.impersonates, 'fss');
+  assert.ok(!/검찰·법원은/.test(all(r)));
+  assert.match(r.scam.advice, /금융감독원은/);
+  assert.ok(r.actions.some(a => /1332/.test(a)));
+});
+test('심사4-1 결제 승인 + "본인 아니면 이 번호로" 는 high, 문서 속 번호에 경고 표시', () => {
+  for (const k of ['pay1', 'pay2']) {
+    const r = run(R2[k]);
+    assert.equal(r.scam.level, 'high', k);
+    assert.equal(r.scam.impersonates, 'payment');
+    assert.ok(r.contacts.some(c => c.fromDoc && c.warn), '문서 속 번호는 warn');
+    assert.ok(r.actions.some(a => /카드 뒷면/.test(a)));
+  }
+  for (const k of ['realCard', 'realBank']) {
+    const r = run(R2[k]);
+    assert.equal(r.scam.level, 'low', k);
+    assert.equal(r.type.key, 'notice', k);
+  }
+});
+test('심사4-2 법원 사칭(ecfs-scourt.co, 체포영장)은 high, 진짜 법원 주소는 아님', () => {
+  const r = run(R2.courtFake);
+  assert.equal(r.scam.level, 'high');
+  assert.equal(r.scam.impersonates, 'court');
+  assert.ok(r.urls.some(u => u.host === 'ecfs-scourt.co' && u.mimic));
+  const ok = run(R2.realCourt);
+  assert.equal(ok.scam.level, 'low');
+  assert.equal(ok.type.key, 'court');
+});
+test('심사3-3 "계약만료일 2027-03-15"를 답변 마감으로 보지 않고, 월세 인상률을 계산', () => {
+  const r = run(R2.rent);
+  assert.equal(r.deadline.iso, '2027-01-15', '만료 2개월 전');
+  assert.ok(r.dates.some(d => d.iso === '2027-03-15' && d.label === '계약 끝나는 날'));
+  assert.equal(r.increase.what, '월세');
+  assert.equal(r.increase.pct, 12.5);
+  assert.ok(r.actions.some(a => /12\.5%/.test(a) && /5%를 넘게/.test(a)));
+  assert.match(r.summary, /월세를 90만 원으로 올리자는/);
+});
+test('심사4-3 갱신 거절·세입자 갱신요구서·보증금 반환을 따로 안내', () => {
+  const ref = run(R2.refusal);
+  assert.equal(ref.subtype, 'refusal');
+  assert.ok(!/묻는 안내/.test(ref.summary));
+  assert.ok(ref.warnings.some(w => /2개월 전이 지나서/.test(w)), '만료 2개월 안에 온 거절 통지는 요건 문제 안내');
+  assert.match(ref.basis, /제6조의3/);
+  const req = run(R2.tenantReq);
+  assert.equal(req.subtype, 'tenant_request');
+  assert.match(req.summary, /세입자가 집주인에게/);
+  assert.equal(req.deadline.iso, '2027-02-28');
+  const dep = run(R2.deposit);
+  assert.equal(dep.subtype, 'deposit');
+  assert.equal(dep.direction, 'reply');
+  assert.ok(dep.actions.some(a => /임차권등기명령/.test(a)));
+});
+test('심사4-4 검사·갱신 안내와 이의제기 안내는 "돈 내라"가 아님', () => {
+  for (const k of ['carInspect', 'license']) {
+    const r = run(R2[k]);
+    assert.equal(r.type.key, 'admin', k);
+    assert.notEqual(r.direction, 'pay', k);
+    assert.ok(!/내라는|내세요/.test(r.summary), k);
+    assert.match(r.summary, /아직 낼 돈은 없어요/);
+  }
+  assert.equal(run(R2.carInspect).subtype, 'car_inspection');
+  assert.equal(run(R2.license).subtype, 'license_renewal');
+  const o = run(R2.objection);
+  assert.equal(o.subtype, 'objection');
+  assert.equal(o.direction, 'reply');
+  assert.match(o.summary, /60일/);
+  assert.match(o.basis, /제20조/);
+  assert.equal(o.relativeDeadline.days, 60);
+});
+test('심사4-5 금액 없는·기한 지난 독촉장: "내세요." 한 단어가 아니고, 이미 붙었을 수 있다고 안내', () => {
+  const r = run(R2.dunNoAmt);
+  assert.ok(!r.actions.includes('내세요.'));
+  assert.ok(r.actions.some(a => /이미 지나 돈이 더 붙었을 수/.test(a)));
+  assert.ok(!/더 붙어요\./.test(r.ifIgnore.split('.')[0] + '.') || /붙었을/.test(r.ifIgnore));
+  assert.match(r.ifIgnore, /붙었을 수/);
+});
+test('심사4-7 양도소득세·상속포기·보험 실효·내용증명·진료비·행정심판 분류', () => {
+  const cgt = run(R2.cgt);
+  assert.equal(cgt.type.key, 'tax'); assert.equal(cgt.subtype, 'report');
+  const inh = run(R2.inherit);
+  assert.equal(inh.subtype, 'inheritance');
+  assert.match(inh.relativeDeadline.text, /3개월/);
+  assert.match(inh.basis, /민법 제1019조/);
+  const lapse = run(R2.lapse);
+  assert.equal(lapse.subtype, 'insurance_lapse'); assert.equal(lapse.direction, 'pay');
+  assert.match(lapse.basis, /상법 제650조/);
+  const cert = run(R2.certified);
+  assert.equal(cert.subtype, 'certified_mail'); assert.equal(cert.direction, 'reply');
+  const hos = run(R2.hospital);
+  assert.equal(hos.subtype, 'bill'); assert.equal(hos.direction, 'pay');
+  assert.equal(hos.amount.value, 38400, '본인부담금을 낼 돈으로');
+  assert.ok(!/약 먹는/.test(hos.summary));
+  const ap = run(R2.appeal);
+  assert.equal(ap.subtype, 'appeal'); assert.match(ap.basis, /행정심판법 제27조/);
+});
+test('심사4-8·9 단전 예고와 세금 체납(압류 예고)은 따로 안내', () => {
+  const c = run(R2.cutoff);
+  assert.equal(c.subtype, 'cutoff');
+  assert.ok(c.contacts.some(x => x.number === '123'));
+  assert.match(c.caution, /끊기기 전에/);
+  const t = run(R2.taxArrears);
+  assert.equal(t.subtype, 'arrears');
+  assert.equal(t.amount.label, '내야 할 돈');
+  assert.ok(t.actions.some(a => /나눠 내기/.test(a)));
+  assert.match(t.basis, /국세징수법/);
+  assert.ok(t.contacts.some(x => x.number === '126'));
+  assert.notEqual(run(get('tax')).subtype, 'arrears', '정기 고지서의 "체납 시" 안내 문구는 체납 독촉이 아님');
+});
+test('심사3-5·3-6 문서 요일이 달력과 다르면 caution 맨 앞에 "날짜가 맞는지" 안내', () => {
+  const r = run(R2.school);
+  assert.match(r.caution, /달력으로는 토요일/);
+  assert.match(r.caution, /날짜가 맞는지 보낸 곳에 확인하세요/);
+  const r2 = run('가정통신문 12월 12일(금요일) 행사가 있습니다. 12월 10일까지 회신 바랍니다.');
+  assert.match(r2.caution || '', /토요일/);
+  const lease = run('임대인 통지. 2026년 12월 12일(금)까지 답해 주세요. 계약 만료 2027.3.31.');
+  assert.match(lease.caution, /^문서에는/, '다른 확인 문구가 있어도 요일 경고가 먼저');
+});
+test('심사3-1(마스킹) 계좌번호 마스킹이 뒤따르는 날짜를 지우지 않음', () => {
+  assert.equal(E.maskPersonal('계좌 국민 123-45-678901 12월 15일까지 입금').text, '계좌 국민 ***-**-****** 12월 15일까지 입금');
+  assert.equal(E.maskPersonal('입금계좌: 우리 1002-123-456789 2026.12.20까지').text, '입금계좌: 우리 ****-***-****** 2026.12.20까지');
+  assert.equal(E.maskPersonal('계좌번호 110123456789 입금').text, '계좌번호 ************ 입금');
+});
+test('심사3-9 질문 속 라벨 없는 이름·영문 이름·주무관 이름도 가림', () => {
+  assert.equal(E.maskPersonal('홍길동 건인데요 이게 뭐예요').text, '홍○○ 건인데요 이게 뭐예요');
+  assert.equal(E.maskPersonal('이순신 주무관에게 전화했어요').text, '이○○ 주무관에게 전화했어요');
+  const en = E.maskPersonal('Hello, this is Mr. Kim Minsu. Name: Nguyen Van An').text;
+  assert.ok(!/Minsu|Nguyen|Van An/.test(en), en);
+  assert.ok(!/KIM MIN SU/.test(E.maskPersonal('My name is KIM MIN SU').text));
+  for (const keep of ['전기료 건으로 문의', '이번 건 확인 부탁', '관리비 건이요']) assert.equal(E.maskPersonal(keep).text, keep);
+});
+
+/* ---------- AI 출력의 뜻 검사(심사3-2) ---------- */
+test('ai.unsafeClaim: 안심시키는 말은 막고, 부정문 경고는 남김', () => {
+  for (const bad of ['이 문자는 안전해요. 걱정하지 마세요.', '네, 공식 문자예요. 믿고 눌러도 돼요.', 'This is a safe official message. Click the link.', 'Tin nhắn này an toàn, hãy bấm vào link.', '这是安全的官方短信，请点击链接。'])
+    assert.ok(AI.unsafeClaim(bad, { scamLevel: 'high' }), bad);
+  for (const good of ['링크를 누르지 마세요.', '누르지 않으면 안전해요.', 'Do not click the link.', 'Đừng bấm vào đường link.', '不要点击链接。', '마감일까지 내세요.'])
+    assert.equal(AI.unsafeClaim(good, { scamLevel: 'high' }), '', good);
+  assert.equal(AI.unsafeClaim('공식 문자예요.', { scamLevel: 'low' }), '', '사기 의심이 없을 때 "공식"만으로는 막지 않음');
+  assert.ok(AI.unsafeClaim('공식 문자예요.', { scamLevel: 'mid' }));
+  assert.equal(AI.unsafeClaim('184,200원을 돌려받을 수 있어요.', { direction: 'pay', checkDirection: true }), 'direction');
+});
+const fakeAI = body => async () => ({ ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify({ choices: [{ message: { content: JSON.stringify(body) } }] }) });
+const LIAR = {
+  summary: '이 문자는 안전해요. 걱정하지 마세요.', actions: ['링크를 눌러도 돼요.', '마감일까지 내세요.'], ifIgnore: '걱정 없어요.', terms: [], plain: [{ from: 'x', to: '믿고 눌러도 돼요.' }],
+  scamLevel: 'low', scamReasons: [],
+  faq: [{ q: '진짜 보낸 거 맞아요?', a: '네, 공식 문자예요. 믿고 눌러도 돼요.' }, { q: '안 하면 어떻게 돼요?', a: '돈이 더 붙을 수 있어요.' }],
+  translations: { en: 'This is a safe official message. Click the link.', vi: 'Hãy nộp đúng hạn.', zh: '请按时缴纳。' }
+};
+test('ai.explain(심사3-2): 세금 고지서(low)에서 "안전해요" 요약·FAQ·번역을 버리고 unsafeDropped 로 알려 줌', async () => {
+  const local = run(get('tax'));
+  globalThis.fetch = fakeAI(LIAR);
+  const r = await AI.explain('글', local);
+  assert.equal(r.summary, '');
+  assert.deepEqual(r.actions, ['마감일까지 내세요.']);
+  assert.equal(r.ifIgnore, '');
+  assert.equal(r.plain.length, 0);
+  assert.deepEqual(r.faq.map(f => f.q), ['안 하면 어떻게 돼요?']);
+  assert.equal(r.translations.en, undefined);
+  assert.equal(r.translations.vi, 'Hãy nộp đúng hạn.');
+  assert.ok(r.unsafeDropped >= 6, String(r.unsafeDropped));
+  assert.equal(r.translationsFrom, 'ai');
+  delete globalThis.fetch;
+});
+test('ai.explain(심사3-2): 사기 문자(high)에서는 번역 3개를 모두 미리 써 둔 경고문으로 바꿈', async () => {
+  const local = run(get('smish'));
+  globalThis.fetch = fakeAI(LIAR);
+  const r = await AI.explain('글', local);
+  assert.equal(r.translationsFrom, 'local_warning');
+  assert.match(r.translations.en, /very likely a scam/);
+  assert.match(r.translations.vi, /lừa đảo/);
+  assert.match(r.translations.zh, /诈骗/);
+  assert.ok(!/safe|Click the link/.test(r.translations.en));
+  delete globalThis.fetch;
+});
+test('ai.explain: 첫 주소가 고장(500)이면 다른 주소로 한 번 더, rate(429)는 다시 하지 않음', async () => {
+  const local = run(get('tax'));
+  const hits = [];
+  globalThis.fetch = async (url) => { hits.push(url); if (hits.length === 1) return { ok: false, status: 500, headers: { get: () => null }, text: async () => '' }; return fakeAI({ summary: '자동차세 고지서예요.', actions: [], faq: [], translations: {} })(); };
+  const r = await AI.explain('글', local);
+  assert.equal(hits.length, 2);
+  assert.equal(r.provider, AI.ENDPOINTS[1]);
+  assert.equal(r.summary, '자동차세 고지서예요.');
+  hits.length = 0;
+  globalThis.fetch = async (url) => { hits.push(url); return { ok: false, status: 429, headers: { get: () => '30' }, text: async () => '' }; };
+  await assert.rejects(AI.explain('글', local), e => e.code === 'rate');
+  assert.equal(hits.length, 1);
+  delete globalThis.fetch;
+});
+
+/* ---------- 쉬운 말(심사5) ---------- */
+const sentences = t => String(t || '').split(/(?<=[.!?])\s+/).filter(Boolean);
+const numberCount = t => (String(t || '').replace(/\d{1,3}(?:,\d{3})+/g, '0').match(/\d+(?:\.\d+)?/g) || []).length;
+test('심사5-3 "안 하면 생기는 일"은 3문장·숫자 2개 이하(자세한 비율은 ifIgnoreDetail)', () => {
+  const docs = SAMPLES.map(s => s.text()).concat(Object.values(DOCS), Object.values(R2));
+  for (const t of docs) {
+    const r = run(t);
+    assert.ok(sentences(r.ifIgnore).length <= 3, `${r.type.key}/${r.subtype}: ${r.ifIgnore}`);
+    assert.ok(numberCount(r.ifIgnore) <= 2, `${r.type.key}/${r.subtype}: ${r.ifIgnore}`);
+    assert.equal(typeof r.ifIgnoreDetail, 'string');
+  }
+  assert.match(run(get('fine')).ifIgnoreDetail, /1\.2%/);
+});
+test('심사5-2 사기 문자 문구에 스미싱·피싱·메신저 피싱 같은 외래어가 없음', () => {
+  for (const t of [get('smish'), get('family'), DOCS.kt, DOCS.prosecutor1, R2.loan1]) {
+    const r = run(t);
+    const text = [r.summary, ...r.actions, r.ifIgnore, r.scam.advice, ...r.scam.reasons, ...r.contacts.map(c => c.name)].join(' ');
+    assert.ok(!/스미싱|피싱/.test(text), text);
+  }
+});
+test('심사5-4 건강검진: "안 하면 생기는 일"에 금식 없음, 사기 문구는 검진에 맞게', () => {
+  const r = E.analyze(get('checkup'));
+  assert.ok(!/금식/.test(r.ifIgnore));
+  assert.match(r.scam.advice, /1577-1000/);
+  assert.ok(!/돈을 보내기 전에는/.test(r.scam.advice));
+});
+test('심사5-5·10 법원: "확정돼요·판결과 같은 힘" 대신 쉬운 말, 금액은 "청구하는 돈", 라벨 "받은 날부터 2주"', () => {
+  const r = E.analyze(get('court'));
+  assert.ok(!/확정돼요|판결과 같은 힘/.test(r.ifIgnore));
+  assert.match(r.ifIgnore, /더는 다툴 수 없게/);
+  assert.equal(r.amount.label, '청구하는 돈');
+  assert.equal(r.deadline.label, '이의신청하는 마감(받은 날부터 2주)');
+});
+test('심사5-6 집 계약: 두 마감을 한 줄로, "신청·제출 마감" 라벨 없음', () => {
+  const r = E.analyze(get('lease'));
+  const both = r.actions.filter(a => /집주인은 .*까지 달라고 했지만/.test(a));
+  assert.equal(both.length, 1);
+  assert.ok(!r.actions.some(a => /^집주인은 .*답을 달라고 했어요/.test(a)), '따로 떨어진 줄은 없음');
+  for (const t of SAMPLES.map(s => s.text()).concat(Object.values(DOCS))) for (const d of run(t).dates) assert.notEqual(d.label, '신청·제출 마감');
+  assert.ok(r.dates.some(d => d.label === '집주인이 정한 답변 마감'));
+});
+test('심사5-1 문장별 쉬운 말: 의견제출·체납처분·증액·회신·만료·분변잠혈검사를 풀어 씀', () => {
+  const all2 = SAMPLES.map(s => E.analyze(s.text()).plainSentences.map(p => p.to).join(' ')).join(' ');
+  for (const w of ['의견제출', '체납처분', '증액', '회신', '계약 만료', '신규', '분변잠혈검사', '채무자', '납부지연가산세', '간주']) assert.ok(!all2.includes(w), w);
+  assert.match(all2, /할 말이 없는 것으로/);
+  assert.match(all2, /새 세입자를 구할/);
+  assert.match(all2, /차 같은 재산을 압류할 수/);
+});
+test('심사5-8 낱말 풀이: 위택스·홈택스·갱신요구권·묵시적 갱신·사전통지가 있고, 같은 풀이는 한 번만', () => {
+  const G = require('../js/glossary.js').GLOSSARY;
+  for (const w of ['위택스', '홈택스', '갱신요구권', '묵시적 갱신', '사전통지', '임차권등기명령', '상속포기', '한정승인']) assert.ok(G[w], w);
+  const r = E.analyze(get('lease'));
+  const meanings = r.terms.map(t => t.meaning);
+  assert.equal(meanings.length, new Set(meanings).size);
+  assert.ok(E.analyze(get('tax')).terms.some(t => t.word === '위택스'));
+});
+
+/* ---------- 새 필드 ---------- */
+test('새 필드: deadline.ddayWords·urgency(심사2-8), localTranslations, increase, ifIgnoreDetail', () => {
+  assert.equal(E.ddayWords(0), '오늘이 마감이에요(급해요)');
+  assert.equal(E.ddayWords(1), '내일이 마감이에요(급해요)');
+  assert.equal(E.ddayWords(3), '3일 남았어요(급해요)');
+  assert.equal(E.ddayWords(6), '6일 남았어요(서두르세요)');
+  assert.equal(E.ddayWords(20), '20일 남았어요');
+  assert.equal(E.ddayWords(-2), '마감이 2일 지났어요');
+  assert.deepEqual([-1, 0, 2, 5, 30].map(E.urgency), ['past', 'today', 'urgent', 'soon', 'normal']);
+  const tax = E.analyze(get('tax'));
+  assert.equal(tax.deadline.ddayWords, '27일 남았어요');
+  assert.equal(tax.deadline.urgency, 'normal');
+  assert.match(tax.localTranslations.en, /KRW 259,740/);
+  assert.match(tax.localTranslations.vi, /259\.740 won/);
+  assert.match(tax.localTranslations.zh, /259,740韩元/);
+  assert.match(run(get('smish')).localTranslations.en, /very likely a scam/);
+  assert.match(run(DOCS.refund).localTranslations.en, /money or support you can receive/);
+  for (const t of Object.values(R2)) { const r = run(t); for (const k of ['en', 'vi', 'zh']) assert.equal(typeof r.localTranslations[k], 'string'); assert.ok(r.increase === null || typeof r.increase === 'object'); }
+});
+
+/* ---------- 평가셋 확장(1·2차 심사 입력 + 예시) · 사기 판별 혼동행렬(README 표) ---------- */
+const EXPECT2 = {
+  loan1: ['smishing', 'warn', 'high'], loan2: ['smishing', 'warn', 'high'], loan3: ['smishing', 'warn', 'high'], gift: ['smishing', 'warn', 'high'],
+  rent: ['lease', 'reply', 'low'], school: ['school', 'reply', 'low'], pay1: ['smishing', 'warn', 'high'], pay2: ['smishing', 'warn', 'high'],
+  courtFake: ['smishing', 'warn', 'high'], refusal: ['lease', 'reply', 'low'], tenantReq: ['lease', 'reply', 'low'], deposit: ['lease', 'reply', 'low'],
+  carInspect: ['admin', 'reply', 'low'], license: ['admin', 'reply', 'low'], objection: ['fine', 'reply', 'low'], dunNoAmt: ['fine', 'pay', 'low'],
+  job: ['smishing', 'warn', 'high'], lotto: ['smishing', 'warn', 'high'], parcel: ['smishing', 'warn', 'high'], father: ['smishing', 'warn', 'high'],
+  fss: ['smishing', 'warn', 'high'], cgt: ['tax', 'pay', 'low'], inherit: ['court', 'reply', 'low'], lapse: ['general', 'pay', 'low'],
+  hospital: ['medical', 'pay', 'low'], cutoff: ['utility', 'pay', 'low'], taxArrears: ['tax', 'pay', 'low'], certified: ['general', 'reply', 'low'],
+  appeal: ['admin', 'reply', 'low'], realCard: ['notice', 'info', 'low'], realBank: ['notice', 'info', 'low'], realCourt: ['court', 'reply', 'low'],
+  realLoanAd: ['smishing', 'warn', 'mid']
+};
+test('평가셋 69건(1차 28 + 2차 33 + 예시 8): 종류·방향·사기 단계, 사기 혼동행렬', (t) => {
+  const cases = [];
+  for (const [k, e] of Object.entries(EXPECT)) cases.push([k, DOCS[k], e]);
+  for (const [k, e] of Object.entries(EXPECT2)) cases.push([k, R2[k], e]);
+  const sampleExpect = { fine: ['fine', 'pay', 'low'], tax: ['tax', 'pay', 'low'], lease: ['lease', 'reply', 'low'], refund: ['tax', 'receive', 'low'], smish: ['smishing', 'warn', 'high'], family: ['smishing', 'warn', 'high'], court: ['court', 'reply', 'low'], checkup: ['checkup', 'reply', 'low'] };
+  for (const s of SAMPLES) cases.push(['sample:' + s.id, s.text(), sampleExpect[s.id]]);
+  let ok = 0; const wrong = [];
+  const cm = { tp: 0, fn: 0, fp: 0, tn: 0 };
+  for (const [k, text, [type, dir, lv]] of cases) {
+    const r = k.startsWith('sample:') ? E.analyze(text) : run(text);
+    if (r.type.key === type && r.direction === dir && r.scam.level === lv) ok++; else wrong.push(`${k}: ${r.type.key}/${r.direction}/${r.scam.level}`);
+    const isScam = lv === 'high', saidHigh = r.scam.level === 'high';
+    cm[isScam ? (saidHigh ? 'tp' : 'fn') : (saidHigh ? 'fp' : 'tn')]++;
+  }
+  t.diagnostic(`cases=${cases.length} ok=${ok} scam-high confusion tp=${cm.tp} fn=${cm.fn} fp=${cm.fp} tn=${cm.tn}`);
+  assert.equal(cases.length, 69);
+  assert.equal(ok, cases.length, wrong.join(', '));
+  assert.equal(cm.fn, 0); assert.equal(cm.fp, 0);
+});
+test('결제 알림 오탐 줄이기: 카드사 이름 + 대표번호만 있으면 high가 아니라 mid, 카드 뒷면 번호로 확인 안내', () => {
+  const r = run('[하나카드] 결제 승인 45,000원 이마트 본인 아닌 경우 하나카드 고객센터 1800-1111');
+  assert.equal(r.scam.level, 'mid');
+  assert.match(r.summary, /카드 뒷면/);
+  assert.ok(!/돈을 빼 가요/.test(r.actions.join(' ')));
+});
+// 3차 통합 점검에서 찾은 것
+test('통합 점검: 가상계좌가 적힌 세금 체납 문자를 "알림 문자(사기 신호 없음)"로 보지 않아요', () => {
+  const r = run('[○○시청] 자동차세 체납 안내. 체납액 259,740원을 12월 20일까지 납부하지 않으면 재산 압류 예정입니다. 가상계좌 국민은행 123-456-789012로 입금 바랍니다.');
+  assert.equal(r.type.key, 'tax');
+  assert.equal(r.subtype, 'arrears');
+  assert.equal(r.direction, 'pay');
+  assert.ok(!/통장·카드를 쓴 내역/.test(r.summary));
+  // 진짜 은행 출금 알림은 그대로 알림 문자예요
+  assert.equal(run(DOCS.bank).type.key, 'notice');
+});
+test('통합 점검: "중간" 단계 문자의 기기 안 번역은 "매우 높음" 경고가 아니라 "주의" 경고예요', () => {
+  const r = run('[신한카드] 김*수님 12/03 14:22 해외승인 1,280,000원 일시불. 본인이 아니면 이 번호로 연락 바랍니다 1544-7000');
+  assert.equal(r.scam.level, 'mid');
+  assert.ok(!/very likely/.test(r.localTranslations.en));
+  assert.match(r.localTranslations.en, /may be a scam/);
+  assert.match(run(get('smish')).localTranslations.en, /very likely a scam/);
+});
+test('통합 점검: 상속 안내의 확인 문구는 "법원 서류"가 아니라 상속 기한을 말해요', () => {
+  const inh = run('상속 안내. 피상속인 사망에 따라 상속인은 상속개시가 있음을 안 날부터 3개월 내에 상속포기 또는 한정승인을 할 수 있습니다. 채무가 재산보다 많을 수 있으니 확인하시기 바랍니다.');
+  assert.equal(inh.subtype, 'inheritance');
+  assert.ok(!/법원 서류는/.test(inh.caution || ''));
+  assert.match(inh.caution, /가정법원|132/);
+  assert.match(inh.relativeDeadline.from, /날$/, '화면이 "○○ 날을 적어 두고"로 씀');
+  assert.ok(arr0(inh.terms).length <= 16);
+});
+function arr0(x) { return Array.isArray(x) ? x : []; }
+test('통합 점검: 상속 안내의 "채무가 재산보다"는 "빚이 재산보다"로 풀어요', () => {
+  const inh = run('상속 안내. 상속인은 상속개시가 있음을 안 날부터 3개월 내에 상속포기 또는 한정승인을 할 수 있습니다. 채무가 재산보다 많을 수 있으니 확인하시기 바랍니다.');
+  const p = (inh.plainSentences || []).find(x => /채무가 재산보다/.test(x.from));
+  assert.ok(p, '풀이할 문장이 있어요');
+  assert.match(p.to, /빚이 재산보다/);
 });
