@@ -6,6 +6,7 @@
  * 2) 리플로(WCAG 1.4.10): 320px 너비(1280px 화면을 400% 확대한 것과 같음)와 320x256 에서 가로로 넘치는 곳이 없는지.
  * 3) 대비 수치 표: 글자·부품 색 짝을 모드마다 계산해 표로 보여 주고, 글자 4.5:1·부품 3:1 밑이면 실패.
  * 4) 누르는 자리: 건너뛰기 링크·체크 칸이 44px 이상인지.
+ * 4-1) 결과가 나오면 포커스가 결과 제목(#result-title)에 가는지.
  * 5) 소리로 듣기: 누르면 '그만 듣기'로 바뀌고, 다시 누르면 멈추는지(cancel), 느리게(0.7배)·보통 빠르기가 바뀌는지.
  * 실행: python3 -m http.server 8765 를 켠 뒤
  *   AXE_PATH=/path/to/node_modules/axe-core/axe.min.js node test/a11y-check.js
@@ -224,6 +225,9 @@ async function axeRun(page) {
       const id = SAMPLES.includes('fine') ? 'fine' : SAMPLES[0];
       await page.goto(urlOf(id));
       await page.waitForTimeout(300);
+      // 결과가 나오면 포커스(화면 읽기 시작점)가 결과 제목에 있어야 해요
+      const fo = await page.evaluate(() => document.activeElement && document.activeElement.id);
+      if (fo !== 'result-title') fails.push(`[포커스 글씨${f}] 결과가 나온 뒤 포커스가 결과 제목이 아니에요: ${fo}`);
       const skip = await page.evaluate(() => { const s = document.querySelector('.skip'); s.focus(); const r = s.getBoundingClientRect(); return { w: r.width, h: r.height, focused: document.activeElement === s && r.bottom > 0 }; });
       if (!skip.focused || skip.h < 44) fails.push(`[누르는 자리 글씨${f}] 건너뛰기 링크 ${Math.round(skip.w)}x${Math.round(skip.h)}`);
       const box = await page.evaluate(() => { const i = document.querySelector('.todo input'); if (!i) return null; const r = i.getBoundingClientRect(); return { w: r.width, h: r.height }; });

@@ -178,15 +178,16 @@
   });
 
   /* ---------- 입력 ---------- */
-  // 글이 모자라면 버튼을 끄지 않고 '무엇을 하면 되는지'를 보여 줘요. 누르면 입력칸으로 데려가요
+  // 글을 넣기 전에는 주 버튼을 숨기고, 입력칸 아래 안내 한 줄과 예시가 할 일을 말해요.
+  // 글을 넣으면 그 자리에 남색 '쉬운 말로 풀기'가 나타나요. 8자보다 짧으면 꺼진 모양으로 보이고, 누르면 입력칸으로 데려가요
   function onInput() {
     const n = doc.value.trim().length;
     $('#count').textContent = `${n.toLocaleString('ko-KR')}자`;
     $('#clear').hidden = !n;
     const off = n < 8;
     go.setAttribute('aria-disabled', String(off));
-    // 버튼 안이 아니라 글자 수 옆에 한 줄로 알려 줘요(버튼은 '입력 전' 모양만 바뀌어요)
-    $('#go-hint').textContent = !n ? '글을 넣으면 아래 버튼이 켜져요' : off ? '조금 더 넣어 주세요(8자 이상)' : '';
+    go.hidden = !n;
+    $('#go-hint').textContent = !n ? '글을 넣으면 「쉬운 말로 풀기」 버튼이 나와요' : off ? '조금 더 넣어 주세요(8자 이상)' : '';
   }
   doc.addEventListener('input', onInput);
   $('#clear').addEventListener('click', () => { doc.value = ''; onInput(); doc.focus(); });
@@ -391,7 +392,9 @@
     buildShell();
     render();
     result.hidden = false;
-    result.focus({ preventScroll: true });
+    // 화면 읽기 프로그램이 결과 제목('풀이 결과')부터 읽게, 포커스를 제목에 둬요
+    const rt = $('#result-title');
+    (rt || result).focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: 'auto' });
     const sc = local.scam && local.scam.level;
     announce('풀이가 나왔어요. ' + (sc === 'high' ? '사기일 가능성이 높아요. ' : sc === 'mid' ? '사기 신호가 있어요. ' : '') + (aiOn ? 'AI가 한 번 더 고쳐 쓰는 중이에요.' : ''));
@@ -430,7 +433,7 @@
       const n = m._dropped;
       announce((m._locked ? (LOCK_WHY[m._locked] || LOCK_WHY.scam) + ' AI 문장은 쓰지 않고 기본 풀이를 보여 드려요.'
         : m._cached ? '시연용 예시 답이에요. 실제 AI가 지금 쓴 글이 아니에요.'
-        : m._aiUsed === false ? 'AI 답이 믿기 어려워서 기본 풀이를 그대로 보여 드려요.' : 'AI가 쉽게 고쳐 썼어요.') + (n ? ` 원문이나 분석 결과와 맞지 않는 문장 ${n}개는 뺐어요.` : ''));
+        : m._aiUsed === false ? 'AI 답이 믿기 어려워서 기본 풀이를 그대로 보여 드려요.' : 'AI가 쉽게 고쳐 썼어요.') + (n && !m._locked ? ` 믿기 어려운 문장 ${n}개는 빼고 기본 풀이로 채웠어요.` : ''));
     } else {
       announce('AI에 연결하지 못해서 기본 풀이를 보여 드려요.');
       startTick();
@@ -530,13 +533,25 @@
       // AI 할 일 중 이미 남긴 분석기 줄과 거의 같은 말은 빼요(같은 할 일을 두 번 읽지 않게)
       const fresh = aiActions.filter(a => !missing.some(m => similar(m, a, 0.6)));
       r.actions = missing.concat(fresh).slice(0, 5);
+      // AI가 빠뜨렸거나 검사에서 빠진 할 일은 기본 풀이 줄로 채워요(AI를 켜도 할 일이 줄지 않게)
+      for (const a of arr(local.actions)) if (!r.actions.some(x => x === a || similar(x, a))) r.actions.push(a);
     }
     if (local.type.key === 'general' && ok(ai.ifIgnore)) r.ifIgnore = str(ai.ifIgnore);
     const words = new Set(r.terms.map(t => t.word));
     for (const t of arr(ai.terms)) if (t && str(t.word) && str(t.meaning) && !words.has(t.word) && ok(t.meaning)) { r.terms.push(t); words.add(t.word); }
     r.terms = r.terms.slice(0, 16);   // 엔진도 16개까지 보여 줘요
     const aiPlain = arr(ai.plain).filter(p => p && ok(p.to));
-    if (aiPlain.length) r.plain = aiPlain;
+    if (aiPlain.length) {
+      // 같은 원문 문장은 AI 풀이로 바꾸고, AI 풀이가 없거나 걸러진 문장은 기본 풀이를 그대로 둬요
+      const key = t => str(t).replace(/[\s.]/g, '');
+      const used = new Set();
+      const base = r.plain.map(lp => {
+        const hit = aiPlain.find(a => !used.has(a) && str(a.from) && key(a.from) === key(lp.from));
+        if (hit) { used.add(hit); return hit; }
+        return lp;
+      });
+      r.plain = base.concat(aiPlain.filter(a => !used.has(a)));
+    }
     for (const f of arr(ai.faq)) {
       if (!f || !str(f.q) || !ok(f.a)) continue;
       const item = { q: str(f.q), a: str(f.a), src: 'ai' };
@@ -566,10 +581,12 @@
   const SLOT_ORDER = ['alert', 'main', 'band', 'compare', 'langs', 'todo', 'ignore', 'contacts', 'actions', 'terms', 'plain', 'ask', 'foot'];
   // 사기 문자: 번역·AI 상태보다 '내가 할 일'과 '물어볼 곳'이 먼저예요
   const SLOT_ORDER_SCAM = ['alert', 'main', 'todo', 'ignore', 'contacts', 'actions', 'band', 'langs', 'compare', 'terms', 'plain', 'ask', 'foot'];
-  // 넓은 화면(1100px 이상): 왼쪽에 결론·할 일, 오른쪽에 물어볼 곳·번역·낱말 풀이를 둬요.
-  // 칸을 실제로 두 묶음으로 옮겨서, 화면 읽기·Tab 순서도 보이는 순서(왼쪽 다음 오른쪽)와 같아요
-  const SIDE = new Set(['contacts', 'langs', 'terms', 'plain', 'ask', 'foot']);
-  const SIDE_SCAM = new Set(['band', 'langs', 'compare', 'terms', 'plain', 'ask', 'foot']);
+  // 넓은 화면(1100px 이상): 왼쪽에 결론·AI 상태·풀어 쓴 예·정리(달력 버튼), 오른쪽에 번호 칸 1·2·3(할 일·안 하면·물어볼 곳)을
+  // 차례대로 두고 그 아래 번역·낱말 풀이·질문·맺음말을 둬요. 번호가 위에서 아래로 읽는 순서와 같고, 두 칸 길이가 비슷해요.
+  // 사기 문자는 왼쪽에 경고·AI 상태·번역·정리, 오른쪽에 1·2·3. 칸을 실제로 두 묶음으로 옮겨서 화면 읽기·Tab 순서도 보이는 순서(왼쪽 다음 오른쪽)와 같아요
+  const SIDE = new Set(['todo', 'ignore', 'contacts', 'langs', 'terms', 'plain', 'ask', 'foot']);
+  const SIDE_SCAM = new Set(['todo', 'ignore', 'contacts', 'terms', 'plain', 'ask', 'foot']);
+  const MAIN_SCAM_WIDE = ['alert', 'band', 'langs', 'compare', 'actions'];
   const wideMQ = window.matchMedia ? matchMedia('(min-width: 1100px)') : null;
   let lastScamOnly = false;
   function orderSlots(scamOnly) {
@@ -583,9 +600,10 @@
     if (result.dataset.order === sig) return;
     result.dataset.order = sig;
     result.classList.toggle('is-wide', wide);
-    for (const k of want) if (slots[k] && !(wide && side.has(k))) colA.append(slots[k]);
-    // 오른쪽 칸은 물어볼 곳이 맨 위(사기 문자면 AI 상태부터)
-    if (wide) for (const k of (scamOnly ? SIDE_SCAM : SIDE)) if (slots[k]) colB.append(slots[k]);
+    const left = wide && scamOnly ? MAIN_SCAM_WIDE.concat(want.filter(k => !side.has(k) && !MAIN_SCAM_WIDE.includes(k))) : want;
+    for (const k of left) if (slots[k] && !(wide && side.has(k))) colA.append(slots[k]);
+    // 오른쪽 칸은 번호 1(할 일)부터
+    if (wide) for (const k of side) if (slots[k]) colB.append(slots[k]);
   }
   if (wideMQ) {
     const onWide = () => { if (current && slots.main) { orderSlots(lastScamOnly); refreshDock(); } };
@@ -602,7 +620,7 @@
     const mark = svg([ICON.untie], 64, '0 0 64 32', 3.2);
     mark.setAttribute('height', '32'); mark.setAttribute('class', 'draw');
     mark.querySelector('path').setAttribute('pathLength', '1');
-    result.append(h('div', { class: 'result__head' }, h('h2', { id: 'result-title', class: 'result__title' }, fig, mark, '풀이 결과'), newBtn));
+    result.append(h('div', { class: 'result__head' }, h('h2', { id: 'result-title', class: 'result__title', tabindex: '-1' }, fig, mark, '풀이 결과'), newBtn));
     const cols = h('div', { class: 'result__cols' }, h('div', { class: 'result__col result__col--main' }), h('div', { class: 'result__col result__col--side' }));
     result.append(cols);
     for (const k of SLOT_ORDER) slots[k] = h('div', { class: 'slot slot--' + k, 'data-slot': k });
@@ -678,8 +696,7 @@
     let c = str(r.caution);
     // 휴대폰 번호가 대표번호와 다르다는 경고가 이미 위에 있으면, 같은 뜻의 '개인 휴대폰 번호' 확인 문구는 한 번만 보여 줘요
     if (/개인 휴대폰 번호/.test(c) && arr(r.contactChecks).some(x => x && x.mobile)) c = '';
-    // 돈·기한이 걸린 문서인데 확인 문구가 없으면 기본 문구를 붙여요
-    if (!c && (r.direction === 'pay' || r.direction === 'reply') && r.scam.level === 'low') c = '돈이나 기한이 걸린 일이에요. 정하기 전에 보낸 기관에 한 번 더 확인하세요.';
+    // 확인 문구가 없을 때의 기본 문구는 mainCard 가 문서 종류에 맞게 붙여요(검진처럼 돈이 걸리지 않은 문서에 '돈'이라고 하지 않게)
     // 위에 따로 보여 주는 경고(요일 불일치 등)는 꼭 확인하세요 칸에서 빼요(두 번 읽지 않게)
     for (const w of warningTexts(r)) c = c.split(w).join(' ').replace(/\s+/g, ' ').trim();
     if (!c) return '';
@@ -713,9 +730,8 @@
     patch('terms', JSON.stringify(r.terms), () => termsBox(r));
     patch('plain', JSON.stringify(r.plain), () => plainBox(r));
     patch('ask', JSON.stringify([r.type.key, r.direction || '']), () => askBox(r));
-    // 맺음말(법·세금을 따져 주지 못해요)은 결론 카드에 확인 줄이 없을 때만 보여 줘요(같은 말을 두 번 하지 않게)
-    const hasVerify = !L.scamOnly && (r.scam.level === 'low' || r.scam.maybeReal) && (payLike(r) || ['court', 'lease'].includes(r.type && r.type.key));
-    patch('foot', hasVerify ? 'none' : 'x', () => hasVerify ? null : footBox());
+    // 맺음말(법·세금을 따져 주지 못해요)은 어느 문서든 결과 맨 끝 한 곳에만 있어요
+    patch('foot', 'x', () => footBox());
     if (st === 'cooldown' || st === 'rate' || st === 'fail') updateBandCount();
     refreshDock();
   }
@@ -803,13 +819,14 @@
       const m = current && current.merged ? current.merged : {};
       const n = m._dropped || 0, calm = m._calm || 0;
       const used = m._aiUsed !== false;
-      const counts = (n ? ` 원문이나 분석 결과와 맞지 않는 문장 ${n}개는 뺐어요.` : '') + (calm ? ` "안전해요" 같은 말이 든 문장 ${calm}개는 뺐어요.` : '');
+      // 뺀 문장 수는 쉬운 말로 한 번만: 빠진 자리는 기본 풀이로 채워요(AI를 켜도 정보가 줄지 않아요)
+      const counts = n + calm ? ` 믿기 어려운 문장 ${n + calm}개는 빼고 기본 풀이로 채웠어요.` : '';
       if (m._locked) {
         // 사기 의심 문서: AI 문장을 쓰지 않은 이유를 쉬운 말로
         const why = LOCK_WHY[m._locked] || LOCK_WHY.scam;
         return h('div', { class: 'band band--locked' },
           h('div', { class: 'band__msg' }, h('span', { class: 'band__ico' }, svg(ICON.warn, 20, '0 0 24 24', 2.4)),
-            h('span', null, h('b', { text: why + ' ' }), 'AI 문장은 쓰지 않고 기본 풀이를 보여 드려요.', counts,
+            h('span', null, h('b', { text: why + ' ' }), 'AI 문장은 쓰지 않고 기본 풀이를 보여 드려요.',
               hits.length ? ` 보내기 전에 가린 것: ${hits.join(', ')}.` : '')));
       }
       if (m._cached) {
@@ -864,9 +881,10 @@
     return { main, sub };
   }
   // 병원 예약·예비군·출석요구서: 마감이 아니라 '가는 날'이에요
-  const EVENT_LABELS = new Set(['예약 날짜', '가야 하는 날', '출석하는 날', '모이는 날', '방문 오는 날', '받으러 갈 수 있는 날', '돈 빠져나가는 날', '보험 끝나는 날(만기일)']);
-  // 모임·방문·찾으러 가는 날·자동이체 날·보험 만기일은 마감이 아니라서 급하다는 색(빨강·주황)을 쓰지 않고 담담하게 보여 줘요
-  const CALM_LABELS = new Set(['모이는 날', '방문 오는 날', '받으러 갈 수 있는 날', '돈 빠져나가는 날', '보험 끝나는 날(만기일)']);
+  // 6차: 실업급여 '돈 들어오는 날', 이미 영치한 '번호판을 떼어 간 날'도 마감이 아니라 그냥 있었던·있을 날이에요
+  const EVENT_LABELS = new Set(['예약 날짜', '가야 하는 날', '출석하는 날', '모이는 날', '방문 오는 날', '받으러 갈 수 있는 날', '돈 빠져나가는 날', '보험 끝나는 날(만기일)', '돈 들어오는 날', '번호판을 떼어 간 날']);
+  // 모임·방문·찾으러 가는 날·자동이체 날·보험 만기일·돈 들어오는 날·번호판 떼어 간 날은 마감이 아니라서 급하다는 색(빨강·주황)을 쓰지 않고 담담하게 보여 줘요
+  const CALM_LABELS = new Set(['모이는 날', '방문 오는 날', '받으러 갈 수 있는 날', '돈 빠져나가는 날', '보험 끝나는 날(만기일)', '돈 들어오는 날', '번호판을 떼어 간 날']);
   const isEvent = d => !!(d && EVENT_LABELS.has(str(d.label)));
   const isCalm = d => !!(d && CALM_LABELS.has(str(d.label)));
   // 날짜 칸 색: 마감이면 남은 날에 따라, 담담한 날이면 색 없이
@@ -901,6 +919,13 @@
         h('div', { class: 'fact__v', text: dayText(r.deadline) }),
         h('span', { class: 'due' + (tone === 'past' ? ' due--past' : tone === 'urgent' ? ' due--soon' : tone === 'soon' ? ' due--week' : ''), text: dueWordFor(r.deadline) }),
         lab.sub ? h('div', { class: 'fact__s', text: lab.sub }) : null));
+    }
+    // 마감이 없을 때: 돈 들어오는 날·번호판을 떼어 간 날처럼 알아 두면 되는 날은 색·남은 날 없이 담담하게 한 칸 보여 줘요
+    const calmDay = !r.deadline ? arr(r.dates).find(d => d && ['돈 들어오는 날', '번호판을 떼어 간 날'].includes(str(d.label))) : null;
+    if (calmDay) {
+      facts.append(h('div', { class: 'fact' },
+        h('div', { class: 'fact__k', text: str(calmDay.label) }),
+        h('div', { class: 'fact__v', text: dayText(calmDay) })));
     }
     // 지급명령처럼 '받은 날부터 2주'만 있고 날짜를 못 정하면, 날짜 대신 그 말을 보여 줘요
     if (!r.deadline && r.relativeDeadline && str(r.relativeDeadline.text)) {
@@ -937,17 +962,14 @@
     const first = L.firstInMain ? r.actions[0] : '';
     const caution = cautionText(r);
     const warns = warningTexts(r);
-    // 돈·기한이 걸린 문서(과태료·세금·법원 등)는 맨 위에 '확인하고 하세요' 한 줄을 늘 보여 줘요.
-    // 엔진의 확인 문구(caution)도 이 한 칸에 합쳐서, 아래에 같은 노란 띠가 한 번 더 나오지 않게 해요
+    // 확인할 것은 모든 문서에서 같은 자리(결론·마감 칸 바로 아래), 같은 제목(「꼭 확인하세요」) 한 줄이에요.
+    // 엔진의 확인 문구(caution)가 있으면 그 말을, 없으면 돈·기한이 걸린 문서에 맞는 기본 문구를 써요.
+    // '풀어줌은 법·세금을 따져 주지 못해요'는 어느 문서든 결과 맨 끝 맺음말 한 곳에만 있어요
     const lowRisk = r.scam.level === 'low' || r.scam.maybeReal;
-    const needVerify = lowRisk && (payLike(r) || ['court', 'lease'].includes(r.type && r.type.key));
-    const verifyHead = payLike(r) ? '내기 전에 확인하세요.' : '정하기 전에 확인하세요.';
-    const verifyBody = caution || (payLike(r) ? '금액과 보낸 기관이 맞는지 대표번호로 확인한 뒤 내세요.' : '기한과 보낸 곳이 맞는지 보낸 기관에 확인하세요.');
-    // 결론이 맨 위에서 읽히게, 확인 줄은 결론·마감 칸 아래 한 줄로 내려요.
-    // '풀어줌은 법·세금을 따져 주지 못해요'는 이 줄 한 곳에만 써요(이 줄이 있으면 결과 끝 맺음말은 빼요)
-    const verify = needVerify ? h('p', { class: 'verify' }, svg(ICON.info, 18),
-      h('span', null, caution ? h('b', { text: caution + ' ' }) : [h('b', { text: verifyHead + ' ' }), verifyBody + ' '],
-        h('span', { class: 'verify__law', text: '풀어줌은 법·세금을 따져 주지 못해요.' }))) : null;
+    const needVerify = lowRisk && (payLike(r) || r.direction === 'reply' || ['court', 'lease'].includes(r.type && r.type.key));
+    const verifyBody = caution || (!needVerify ? '' : payLike(r) ? '금액과 보낸 기관이 맞는지 대표번호로 확인한 뒤 내세요.' : '날짜와 보낸 곳이 맞는지 보낸 기관에 확인한 뒤 정하세요.');
+    const verify = verifyBody ? h('p', { class: 'verify' }, svg(ICON.info, 18),
+      h('span', null, h('b', { class: 'verify__k', text: '꼭 확인하세요' }), verifyBody)) : null;
     return h('article', { class: 'card main' + (tone ? ' main--' + tone : ''), 'aria-labelledby': 'h-main' },
       h('h3', { class: 'sr-only', id: 'h-main', text: '한눈에 보기' }),
       band,
@@ -958,8 +980,7 @@
       first ? h('div', { class: 'main__first' }, h('div', { class: 'main__first-k', text: '가장 먼저 할 일' }), h('div', { class: 'main__first-v', text: first })) : null,
       facts.childNodes.length ? facts : null,
       verify,
-      warns.map(w => h('p', { class: 'main__note main__note--warn' }, svg(ICON.warn, 20, '0 0 24 24', 2.4), h('span', null, h('span', { class: 'sr-only', text: '주의: ' }), w))),
-      caution && !verify ? h('p', { class: 'main__note' }, svg(ICON.info, 20), h('span', null, h('span', { class: 'sr-only', text: '꼭 확인하세요: ' }), caution)) : null);
+      warns.map(w => h('p', { class: 'main__note main__note--warn' }, svg(ICON.warn, 20, '0 0 24 24', 2.4), h('span', null, h('span', { class: 'sr-only', text: '주의: ' }), w))));
   }
 
   // 사기 신호가 있으면, AI가 없어도 외국인 주민이 읽을 수 있게 정해 둔 경고문을 먼저 보여 줘요
@@ -1034,9 +1055,6 @@
   }
 
   // 어려운 말 → 쉬운 말: 실제 원문 한 문장과 풀어 쓴 문장을 나란히, 숫자는 한 줄로
-  function sentencesOf(list) {
-    return list.filter(Boolean).flatMap(t => String(t).split(/(?<=[.?!])\s+/)).map(s => s.trim()).filter(s => s.length > 1);
-  }
   function pickPair(list) {
     // 끝말(~습니다 → ~어요)만 바뀐 문장은 '풀어 쓴 예'로 보여 주지 않아요
     const body = t => str(t).replace(/[\s.!?]/g, '').replace(/(?:[가-힣]{0,2}(?:습니다|ㅂ니다|니다|어요|아요|해요|예요|에요|돼요|세요|져요|워요))$/, '');
@@ -1048,16 +1066,14 @@
       .sort((a, b) => b.score - a.score)[0].p;
   }
   function compareBox(r) {
-    const d = current.local.difficulty;
+    // 접힌 채로도 쓸모 있게: 받은 안내문 한 줄 → 풀어 쓴 말 한 줄을 늘 보여 줘요. 그런 짝이 없으면 칸을 만들지 않아요(빈 카드 대신).
+    // '한 문장 34자 → 22자' 같은 숫자는 뜻이 잘 안 읽혀서 빼고, 낱말 풀이 수만 한 줄로 알려요
     const pair = pickPair(r.plain);
-    const easy = sentencesOf([r.summary, ...r.actions, r.ifIgnore]);
-    const avg = easy.length ? Math.round(easy.reduce((a, s) => a + s.replace(/\s/g, '').length, 0) / easy.length) : 0;
     // '풀었어요' 수는 실제로 아래 낱말 풀이 칸에 보이는 수와 맞춰요
     const nTerms = (() => { const all = arr(r.terms), m = all.filter(t => !isCommonTerm(t)); return m.length || all.length; })();
-    const showStats = d && easy.length && avg < d.avgSentence && nTerms > 0;
     // 사기 문자는 경고가 먼저라서, 풀어 쓴 정도를 따로 보여 주지 않아요
     if (r.type && r.type.key === 'smishing' && (r.scam.level === 'high' || r.scam.level === 'mid')) return null;
-    if (!pair && !showStats) return null;
+    if (!pair) return null;
     const mid = h('div', { class: 'compare__mid' });
     const pic = svg([ICON.untie], 64, '0 0 64 32', 2.6);
     pic.setAttribute('height', '32');
@@ -1068,9 +1084,7 @@
         h('div', { class: 'compare__from' }, h('span', { class: 'compare__lab', text: '받은 안내문' }), str(pair.from)),
         mid,
         h('div', { class: 'compare__to' }, h('span', { class: 'compare__lab', text: '풀어 쓴 말' }), str(pair.to))) : null,
-      showStats ? h('ul', { class: 'compare__stats' },
-        h('li', null, '어려운 낱말 ', h('b', { text: `${nTerms}개` }), '를 풀었어요'),
-        h('li', null, '한 문장 ', h('b', { text: `${d.avgSentence}자` }), ' → ', h('b', { text: `${avg}자` }))) : null);
+      nTerms > 0 ? h('p', { class: 'compare__stats' }, '어려운 낱말 ', h('b', { text: `${nTerms}개` }), '도 아래 「어려운 낱말 풀이」에서 쉬운 말로 풀었어요.') : null);
   }
 
   function todoBox(r, L) {
@@ -1243,7 +1257,8 @@
     dockSync = () => {
       // 첫 화면에서 결론 카드(사기 문자면 경고 카드)의 아래쪽이 버튼 자리에 걸쳐 있으면 아직 띄우지 않아요.
       // (마감 칸 아래 보조 줄 같은 글을 가리지 않게. 조금만 내려도 카드가 다 보이거나 지나가면 떠요)
-      const first = result.querySelector('.slot--main > .main') || result.querySelector('.slot--alert > .alert');
+      // 결론 카드 바로 아래 AI 상태 줄('AI로 더 쉽게 보기' 버튼·'AI가 쉽게 고쳐 썼어요')도 첫 화면에서 가리지 않아요
+      const first = result.querySelector('.slot--main:not(:empty) + .slot--band > .band') || result.querySelector('.slot--main > .main') || result.querySelector('.slot--alert > .alert');
       let clear = true;
       if (first) {
         const rb = first.getBoundingClientRect().bottom;
@@ -1336,7 +1351,8 @@
   function addToCalendar(r) {
     const ev = isEvent(r.deadline);
     const title = `[${ev ? str(r.deadline.label) : '마감'}] ${r.type.label}${ev && str(r.deadline.time) ? ' ' + str(r.deadline.time) : ''}${r.amount ? ' ' + r.amount.text : ''}`;
-    const details = r.summary + '\n\n할 일:\n- ' + r.actions.join('\n- ') + '\n\n(풀어줌으로 정리함)';
+    const when = `${ev ? str(r.deadline.label) : '마감'}: ${r.deadline.text}${str(r.deadline.time) ? ' ' + str(r.deadline.time) : ''}${str(r.deadline.note) ? ' (' + str(r.deadline.note) + ')' : ''}`;
+    const details = r.summary + '\n' + when + '\n\n할 일:\n- ' + r.actions.join('\n- ') + '\n\n(풀어줌으로 정리함)';
     const isApple = /iPhone|iPad|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document;
     if (isApple) {
       const blob = new Blob([E.makeICS(title, r.deadline.iso, details, { event: ev })], { type: 'text/calendar' });
@@ -1363,7 +1379,7 @@
   }
   function footBox() {
     return h('p', { class: 'disclaim' }, svg(ICON.info, 20),
-      h('span', null, '풀어줌은 읽는 것을 도와줘요. 법이나 세금을 따져 주지는 못해요. 돈을 내거나 계약하기 전에 보낸 기관에 확인하세요.'));
+      h('span', null, '풀어줌은 읽는 것을 도와줘요. 법이나 세금을 따져 주지는 못해요.'));
   }
 
   /* ---------- 소리로 듣기(버튼은 글자와 aria-pressed만 바꿔요) ---------- */
@@ -1439,25 +1455,36 @@
       const rr = r();
       const f = faqAnswer(q);
       if (f && str(f.a)) { show(f.a, f.src === 'ai' ? 'AI가 미리 준비한 답이에요. 숫자는 원문과 맞춰 봤어요.' : '이 휴대폰 안에서 찾은 답이에요.'); return; }
-      const fallback = localAnswer(q, rr);
-      if (quick && fallback) { show(fallback, '이 휴대폰 안에서 찾은 답이에요.'); return; }
-      if (!useAI.checked || !AI) { show(fallback || '이 질문은 AI를 켜야 답할 수 있어요. 위 "AI로 더 쉽게 보기"를 누르거나, 보낸 기관에 물어보세요.'); return; }
+      // 휴대폰 안 답: 화면의 빠른 질문 답이 먼저, 없으면 ai.js 의 분석기 답(localAsk: 사기 단계·진위 질문을 같은 자물쇠로 봐요)
+      const L = current.local;
+      let viaAI = '';
+      try { viaAI = AI && typeof AI.localAsk === 'function' ? str(AI.localAsk(mask(q).text, L)) : ''; } catch (_) { viaAI = ''; }
+      const fallback = localAnswer(q, rr) || viaAI;
+      const LOCAL_SRC = '이 휴대폰 안에서 찾은 답이에요.';
+      if (quick && fallback) { show(fallback, LOCAL_SRC); return; }
+      if (!useAI.checked || !AI) { show(fallback || '이 질문은 AI를 켜야 답할 수 있어요. 위 "AI로 더 쉽게 보기"를 누르거나, 보낸 기관에 물어보세요.', fallback ? LOCAL_SRC : ''); return; }
       const wait = AI.waitLeft ? AI.waitLeft() : 0;
-      if (wait > 0) { show(fallback || `무료 AI가 ${Math.ceil(wait / 1000)}초 쉬는 중이에요. 잠시 뒤 다시 물어보세요.`, fallback ? '이 휴대폰 안에서 찾은 답이에요.' : ''); return; }
+      if (wait > 0) { show(fallback || `무료 AI가 ${Math.ceil(wait / 1000)}초 쉬는 중이에요. 잠시 뒤 다시 물어보세요.`, fallback ? LOCAL_SRC : ''); return; }
       btn.disabled = true; out.replaceChildren(h('span', { class: 'spinner', 'aria-hidden': 'true' }), ' 답을 찾고 있어요…');
       try {
         const m = masked || mask(current.local.text);
         const mq = mask(q).text;   // 질문 속 이름·번호도 가린 뒤에 보내요
         const lvl = (rr.scam && rr.scam.level) || 'low';
-        const a = str(await AI.ask(m.text, mq, { scamLevel: lvl }));
+        // 사기 의심·진위 질문이면 ai.js 가 AI를 부르지 않고 분석기 답(source 'local')을 줘요. 검사에 걸린 AI 답(rejected)도 같아요.
+        const res = typeof AI.askDetailed === 'function'
+          ? await AI.askDetailed(m.text, mq, { scamLevel: lvl, local: L })
+          : { answer: str(await AI.ask(m.text, mq, { scamLevel: lvl })), source: 'ai' };
+        const a = str(res && res.answer);
+        // ai.js 의 '확실히 답할 수 없어요'(분석기 답이 없을 때의 말)보다 화면이 찾은 휴대폰 안 답을 먼저 보여 줘요
+        const localA = /확실히 답할 수 없어요/.test(a) ? (fallback || a) : (a || fallback);
+        if (!res || res.source !== 'ai') { show(localA || '이 질문에는 확실히 답할 수 없어요. 보낸 곳 대표번호로 직접 확인하세요.', LOCAL_SRC); return; }
         if (!a) throw new Error('empty');
-        // ai.js 가 안심 문구를 걸러 '확실히 답할 수 없어요'로 바꾼 답도 AI 답으로 내세우지 않아요
+        // 한 번 더: 안심 문구·위험 행동·원문에 없는 숫자가 있으면 AI 답으로 내세우지 않아요
         const risky = /확실히 답할 수 없어요/.test(a) || reassuring(a) || (typeof AI.unsafeClaim === 'function' && !!AI.unsafeClaim(a, { scamLevel: lvl }));
-        if (risky) show(fallback || '이 질문에는 확실히 답할 수 없어요. 보낸 곳 대표번호로 직접 확인하세요.', fallback ? '이 휴대폰 안에서 찾은 답이에요.' : '');
-        else if (unsupported(current.local.text, a)) show(fallback || '답에 원문에 없는 숫자가 있어서 보여 드리지 않아요. 보낸 기관에 물어보세요.', fallback ? '이 휴대폰 안에서 찾은 답이에요.' : '');
+        if (risky || unsupported(L.text, a)) show(fallback || '이 질문에는 확실히 답할 수 없어요. 보낸 곳 대표번호로 직접 확인하세요.', fallback ? LOCAL_SRC : '');
         else show(a, 'AI 답이에요. 중요한 것은 보낸 기관에 확인하세요.');
       } catch (e) {
-        show(fallback || '지금은 AI에 연결하지 못했어요. 잠시 뒤 다시 물어보세요.');
+        show(fallback || '지금은 AI에 연결하지 못했어요. 잠시 뒤 다시 물어보세요.', fallback ? LOCAL_SRC : '');
       } finally { btn.disabled = false; }
     }
     btn.addEventListener('click', () => ask());
@@ -1469,7 +1496,7 @@
       h('label', { for: 'ask-input', class: 'field-label', text: '직접 물어보기' }),
       h('div', { class: 'ask__row' }, input, btn),
       out,
-      h('p', { class: 'ask__note', text: '이름·전화번호는 쓰지 마세요. 써도 가린 뒤에 AI에 보내요.' }));
+      h('p', { class: 'ask__note', text: '이름·전화번호는 쓰지 마세요. 번호는 가린 뒤에 AI에 보내지만, 이름은 못 가릴 수 있어요.' }));
     const el = fold('ask', '더 궁금한 것 물어보기', body, false);
     el.classList.add('card');
     return el;

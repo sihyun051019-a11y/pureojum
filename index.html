@@ -73,7 +73,7 @@
       <div id="panel-text" role="tabpanel" aria-labelledby="tab-text">
         <label for="doc" class="field-label">안내문이나 문자 내용을 붙여넣으세요</label>
         <textarea id="doc" rows="4" placeholder="예) 과태료 부과 사전통지 … 의견제출 기한: 12. 13.까지"></textarea>
-        <div class="input__meta"><span class="input__meta-l"><span id="count">0자</span><span class="input__hint" id="go-hint">글을 넣으면 아래 버튼이 켜져요</span></span><button type="button" class="text-btn" id="clear" hidden>지우기</button></div>
+        <div class="input__meta"><span class="input__meta-l"><span id="count">0자</span><span class="input__hint" id="go-hint">글을 넣으면 「쉬운 말로 풀기」 버튼이 나와요</span></span><button type="button" class="text-btn" id="clear" hidden>지우기</button></div>
       </div>
 
       <div id="panel-photo" role="tabpanel" aria-labelledby="tab-photo" hidden>
@@ -93,7 +93,8 @@
         </div>
       </div>
 
-      <button type="button" class="cta" id="go" aria-disabled="true" aria-describedby="go-hint">
+      <!-- 글을 넣기 전에는 숨겨 두고, 글을 넣으면 남색으로 나타나요(js/app.js onInput) -->
+      <button type="button" class="cta" id="go" aria-disabled="true" aria-describedby="go-hint" hidden>
         <span class="cta__label">쉬운 말로 풀기</span>
         <svg class="cta__arrow" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
@@ -123,10 +124,11 @@
 
   <section class="how" id="how" aria-labelledby="how-title">
     <h2 id="how-title">이렇게 풀어요</h2>
+    <div class="card how__card">
     <ol class="how__list">
-      <li><b>1. 이 휴대폰 안에서 먼저 읽어요</b><span>날짜·금액·전화번호·링크를 찾고, 문서 종류와 사기 신호를 살펴요. 인터넷이 끊겨도 돼요.</span></li>
-      <li><b>2. 원하면 AI가 한 번 더 쉽게 고쳐 써요</b><span>켤 때만 써요. 이름·번호를 가린 글만 AI에 보내요. 원문에 없는 숫자나 "안전해요" 같은 말이 나오면 그 문장은 버려요.</span></li>
-      <li><b>3. 바로 할 수 있어요</b><span>마감일을 달력에 넣고, 소리로 듣고, 가족에게 보내 물어볼 수 있어요.</span></li>
+      <li><span class="how__n" aria-hidden="true">1</span><b>이 휴대폰 안에서 먼저 읽어요</b><span>날짜·금액·전화번호·링크·사기 신호를 찾아요. 인터넷이 끊겨도 돼요.</span></li>
+      <li><span class="how__n" aria-hidden="true">2</span><b>원하면 AI가 한 번 더 쉽게 고쳐 써요</b><span>이름·번호를 가린 글만 보내고, 원문과 맞지 않는 문장은 버려요.</span></li>
+      <li><span class="how__n" aria-hidden="true">3</span><b>바로 할 수 있어요</b><span>마감일을 달력에 넣고, 소리로 듣고, 가족에게 물어봐요.</span></li>
     </ol>
     <div class="legend">
       <h3 class="legend__title">색으로도 알려 드려요</h3>
@@ -147,6 +149,7 @@
         <li><span class="tchip" data-type="smishing">사기 의심</span></li>
       </ul>
     </div>
+    </div>
     <p class="how__note">풀어줌은 읽는 것을 도와줘요. 법이나 세금을 따져 주지는 못해요. 돈을 내거나 계약하기 전에는 보낸 기관에 전화해서 한 번 더 확인하세요. 넣은 글과 사진은 저장하지 않아요.</p>
   </section>
 </main>
@@ -162,6 +165,7 @@
 <dialog id="mask-dialog" class="dialog" aria-labelledby="mask-title">
   <h2 id="mask-title">AI에 보내는 글(개인정보 가림)</h2>
   <p class="dialog__hits" id="mask-hits"></p>
+  <p class="dialog__help">'성명:'·'받는 사람:'처럼 앞에 이름표가 없는 이름은 못 가릴 수 있어요. 보내기 전에 한 번 보세요.</p>
   <pre id="mask-text" tabindex="0"></pre>
   <form method="dialog"><button type="submit" class="cta cta--sm">닫기</button></form>
 </dialog>
@@ -179,7 +183,7 @@
   <div id="ai-dialog-desc">
     <p class="dialog__help">켜면 안내문을 바깥 AI 서비스(Pollinations)에 보내요. 그 대신 더 쉬운 문장과 영어·베트남어·중국어 요약을 받아요.</p>
     <ul>
-      <li>이름·주민번호·휴대폰·계좌·주소·차량번호는 가린 뒤에 보내요.</li>
+      <li>이름·주민번호·휴대폰·계좌·주소·차량번호는 가린 뒤에 보내요. 다만 '성명:'처럼 앞에 이름표가 없는 이름은 못 가릴 수 있어요.</li>
       <li>사진은 보내지 않아요. 넣은 글은 저장하지 않아요.</li>
       <li>AI 말에 원문에 없는 숫자가 있으면 그 문장은 버려요.</li>
       <li>언제든 다시 끌 수 있어요.</li>
