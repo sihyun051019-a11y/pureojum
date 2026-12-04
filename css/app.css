@@ -26,7 +26,12 @@
  * (선 1.6, 가운데 선은 --ink-3), 넓은 화면 결과는 오른쪽에 번호 칸 1·2·3을 차례로, 아래 버튼(.dock)은 불투명한 바탕,
  * 확인 줄은 모든 문서에서 「꼭 확인하세요」 한 제목, 맺음말은 결과 맨 끝 한 곳, '이렇게 풀어요'는 카드 하나에 세 줄과 색 안내.
  * 어두운 화면 --gray-strong 을 #7b7368 로 조금 더 밝혀 꺼진 스위치가 카드 위 3.5:1 을 넘게(흰 글자는 4.5:1 유지) 했어요. 새 토큰은 없어요.
- * 7차(엔진 연결): 금액 칸 아래 작은 내역(.amt), 사진 글 확인(.ocrres, 확인 단계의 .ocr-num 을 다시 써요), 날짜별 할 일(.asks). 새 토큰은 없어요. */
+ * 7차(엔진 연결): 금액 칸 아래 작은 내역(.amt), 사진 글 확인(.ocrres, 확인 단계의 .ocr-num 을 다시 써요), 날짜별 할 일(.asks). 새 토큰은 없어요.
+ * 8차(일반인 2차 평가 반영): 머리 줄은 좁으면 두 줄로 접혀요(200% 확대·640px), '넣은 글' 줄도 접혀요. 읽는 칸 표시(.is-reading)와
+ * 아래 '읽는 중' 띠(.reading, .dock 과 같은 자리·같은 틀), 문자·누리집 버튼(.call__alt-btn), 계좌 복사(.copy-btn), 달력 고르기(.cal-pick),
+ * 크게 보여 드리기(.big, 화면 전체 창), 받은 날 칸(.recv), 결론 카드 끝 낱말(.main__terms), 보내는 참고 값(.mask-hint).
+ * 새 토큰은 없어요. 강조는 남색·포커스 파랑만 쓰고, 노란 선은 여전히 시그니처 자리에만 있어요.
+ * 8차 통합: AI 상태 줄은 '풀이 결과' 머리 줄 안 둘째 줄(.result__status), 「정리하면」 줄이 요약을 되풀이하면 버튼만 남겨요(.wrapup--bare). 새 토큰은 없어요. */
 :root {
   /* 바탕·면: 따뜻한 종이 램프 하나 */
   --bg: #f6f3ee;           /* 책상 위 종이 */
@@ -481,7 +486,11 @@ body.has-result .how, body.has-result .peek { display: none; }
 .result__fig.is-drawn { display: block; }
 .result__fig.is-drawn ~ .draw { display: none; }
 
-/* AI 상태: 결론 카드 아래 한 줄 */
+/* AI 상태: '풀이 결과' 머리 줄 안 둘째 줄(8차 통합: 따로 카드 한 칸을 차지하지 않아요).
+ * 보통 상태(고쳐 쓰는 중·고쳐 썼어요·기본 풀이)는 테두리 없이 글 한 줄, 경고 상태(연결 못 함·잠김·예시 답)는 색 띠를 그대로 써요 */
+.result__status { flex: 1 0 100%; min-width: 0; }
+.result__status:empty { display: none; }
+.result__status > .band--done, .result__status > .band--off, .result__status > .band--loading { padding: 0; border: 0; background: transparent; }
 .band { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; border-radius: var(--r-ctl); font-size: var(--small); line-height: 1.5; border: 1px solid var(--line); background: var(--card); color: var(--ink-2); }
 .band__msg { flex: 1 1 14em; display: flex; gap: 8px; align-items: flex-start; }
 .band__msg b { color: var(--ink); }
@@ -740,6 +749,7 @@ details.fold[open] > summary .fold__chev { transform: rotate(180deg); }
 .again { display: flex; justify-content: center; }
 .wrapup { padding: 16px; }
 .wrapup__k { margin: 0 0 4px; font-size: var(--small); font-weight: 700; color: var(--ink-2); }
+.wrapup--bare { padding-top: 12px; }
 .wrapup__line { margin: 0 0 12px; font-weight: 700; font-size: 1.05em; line-height: 1.45; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 
 /* 아래에 붙는 주 버튼(달력): 원래 버튼이 화면에 없을 때만 보여요 */
@@ -888,9 +898,10 @@ body.has-dock .toast { bottom: calc(var(--dock-h, 80px) + 12px); }
   .result.is-wide .result__col + .result__col { margin-top: 0; }
   .result.is-wide .result__fig { width: 96px; }
   /* '넣은 글' 한 줄이 제목 줄 안으로 들어와 한 줄이 돼요 */
-  .result.is-wide .result__head { flex-wrap: nowrap; gap: 16px; }
+  .result.is-wide .result__head { flex-wrap: wrap; gap: 4px 16px; }
+  .result.is-wide .result__head > .result__title { flex: 0 0 auto; }
   .result.is-wide .result__head > .text-btn { white-space: nowrap; flex: 0 0 auto; }
-  .result__head .input__folded { flex: 1 1 auto; min-width: 0; padding: 4px 4px 4px 16px; border-left: 1px solid var(--line); }
+  .result__head .input__folded { flex: 1 1 0; min-width: 0; padding: 4px 4px 4px 16px; border-left: 1px solid var(--line); }
 }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
@@ -907,3 +918,120 @@ body.has-dock .toast { bottom: calc(var(--dock-h, 80px) + 12px); }
   textarea:focus, .ask__row input:focus { outline: 3px solid Highlight; }
 }
 .wrapup__sub { display: block; margin-top: 4px; font-size: var(--small); font-weight: 600; color: var(--ink-2); }
+
+/* ---------- 8차: 좁은 화면·200% 확대 머리 줄 ----------
+ * 로고와 '글씨 크기' 버튼이 한 줄에 안 들어가면 버튼이 다음 줄로 내려가요(겹치지 않게). '넣은 글' 줄도 같아요 */
+.wrap.top__row { flex-wrap: wrap; row-gap: 4px; }
+.brand { flex: 1 1 auto; }
+.brand__text b { max-width: 100%; }
+.input__folded { flex-wrap: wrap; row-gap: 0; }
+.input__folded-text { flex: 1 1 12em; }
+.input__folded .text-btn { margin-left: auto; }
+@media (max-width: 480px) {
+  .brand__text small { display: none; }
+}
+@media (max-width: 300px) {
+  .brand__mark { width: 40px; height: 40px; }
+  .brand__text b { font-size: 1.375rem; }
+  .view-btn { flex: 1 1 100%; justify-content: center; }
+  .result__title { white-space: normal; }
+  .result__title .draw, .result__fig { display: none; }
+  .input__folded-text span { flex: 1 1 0; }
+}
+
+/* ---------- 8차: 소리로 읽는 칸 표시와 '읽는 중' 띠 ---------- */
+.is-reading { outline: 3px solid var(--focus); outline-offset: 4px; border-radius: var(--r-ctl); scroll-margin: 16px 0 calc(var(--dock-h, 72px) + 24px); }
+.reading { position: fixed; left: 0; right: 0; bottom: 0; z-index: 16; padding: 8px 16px max(8px, env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); box-shadow: var(--shadow-dock); }
+.reading__in { max-width: 720px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.reading__dot { flex: 0 0 auto; width: 12px; height: 12px; border-radius: 50%; background: var(--focus); }
+.reading__text { flex: 1 1 10em; min-width: 0; font-weight: 600; color: var(--ink); }
+.reading__text b { color: var(--accent); }
+.reading__stop { flex: 0 0 auto; min-height: var(--tap); padding: 0 16px; border-radius: var(--r-ctl); border: 0; background: var(--primary); color: var(--on-primary); font-weight: 700; font-size: 1em; }
+.reading__stop:hover { background: var(--primary-2); }
+body.is-speaking { padding-bottom: calc(var(--dock-h, 72px) + 24px); }
+body.is-speaking .dock { display: none; }
+body.is-speaking .toast { bottom: calc(var(--dock-h, 72px) + 16px); }
+@media (prefers-reduced-motion: no-preference) {
+  .reading__dot { animation: reading-pulse 1.2s var(--ease) infinite alternate; }
+}
+@keyframes reading-pulse { from { opacity: 1; } to { opacity: .35; } }
+
+/* ---------- 8차: 전화 말고 다른 길(문자 보내기·누리집 열기) ---------- */
+.call__alt { margin-top: 4px; }
+.call__alt-btn { flex: 1 1 12em; display: inline-flex; align-items: center; gap: 8px; min-height: 52px; padding: 4px 12px; border-radius: var(--r-ctl); border: 1px solid var(--line-strong); background: var(--card); color: var(--accent); font-weight: 700; text-decoration: none; box-shadow: var(--shadow); transition: transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
+.call__alt-btn:hover { border-color: var(--primary-2); transform: translateY(-1px); box-shadow: var(--shadow-lift); }
+.call__alt-btn svg { flex: 0 0 auto; }
+.call__alt-btn > span { min-width: 0; }
+.call__alt-btn small { display: block; font-size: var(--small); font-weight: 600; color: var(--ink-2); overflow-wrap: anywhere; }
+.sec__more-hint { margin: 8px 0 0; font-size: var(--small); color: var(--ink-2); }
+
+/* ---------- 8차: 계좌번호 복사 ---------- */
+.amt__acc { align-items: center; }
+.copy-btn { display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); padding: 0 12px; border-radius: var(--r-ctl); border: 1px solid var(--line-strong); background: var(--card); color: var(--accent); font-weight: 700; font-size: var(--small); box-shadow: var(--shadow); }
+.copy-btn:hover { background: var(--accent-soft); }
+.copy-btn svg { flex: 0 0 auto; }
+
+/* ---------- 8차: 결론 카드 끝 '꼭 알아 둘 낱말'(따로 카드 없이) ---------- */
+.main__terms { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.main__terms-k { margin: 0 0 4px; font-size: var(--small); font-weight: 700; color: var(--ink-2); }
+
+.main__terms-list { margin: 0; display: grid; gap: 4px; }
+.main__terms-list > div { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.main__terms-list dt { font-weight: 700; color: var(--accent); }
+.main__terms-list dt::after { content: ':'; }
+.main__terms-list dd { margin: 0; color: var(--ink-2); flex: 1 1 12em; min-width: 0; }
+
+/* ---------- 8차: 받은 날로 마지막 날 세기 ---------- */
+.recv { margin-top: 8px; display: grid; gap: 4px; }
+.recv__k { font-size: var(--small); font-weight: 700; color: var(--ink-2); }
+.recv__in { min-height: 48px; max-width: 16em; padding: 4px 12px; border-radius: var(--r-ctl); border: 1px solid var(--line-strong); background: var(--field); color: var(--ink); font: inherit; }
+.recv__in:focus { outline: 3px solid var(--focus); outline-offset: 2px; }
+.recv__out { margin: 0; font-weight: 600; color: var(--ink); }
+
+/* ---------- 8차: 달력 고르기 ---------- */
+.cal-when { font-weight: 700; color: var(--ink); }
+.cal-pick { flex-direction: column; align-items: flex-start; text-align: left; padding: 8px 16px; gap: 2px; }
+.cal-pick small { font-size: var(--small); font-weight: 500; line-height: 1.45; }
+.cal-pick.cta--ghost small { color: var(--ink-2); }
+
+/* ---------- 8차: 보내는 참고 값 ---------- */
+.mask-hint-box { margin-top: 12px; }
+.mask-hint { margin: 0; display: grid; gap: 2px; padding: 8px 12px; border-radius: var(--r-ctl); background: var(--surface-2); border: 1px solid var(--line); font-size: var(--small); }
+.mask-hint > div { display: grid; grid-template-columns: minmax(7em, auto) minmax(0, 1fr); gap: 8px; }
+.mask-hint dt { color: var(--ink-2); font-weight: 600; }
+.mask-hint dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+
+/* ---------- 8차: 번역 본문 ---------- */
+.langs__list { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.langs__note { margin: 8px 0 0; font-size: var(--small); color: var(--ink-2); }
+
+/* ---------- 8차: 크게 보여 드리기(화면 전체) ---------- */
+.dialog.big { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; border-radius: 0; padding: 16px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); font-size: max(1.75rem, calc(var(--fs) * 1.5)); line-height: 1.4; background: var(--bg); }
+.big[open] { display: flex; flex-direction: column; gap: 16px; }
+.big__top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.big__title { font-size: .8em !important; color: var(--ink-2); }
+.big__x { min-height: 56px; min-width: 96px; padding: 0 20px; border-radius: var(--r-ctl); border: 2px solid var(--line-strong); background: var(--card); color: var(--ink); font-weight: 700; font-size: .8em; }
+.big__body { flex: 1 0 auto; display: grid; gap: 16px; align-content: start; max-width: 900px; width: 100%; margin: 0 auto; }
+.big__type { margin: 0; font-size: .75em; font-weight: 700; color: var(--accent); }
+.big__sum { margin: 0; font-weight: 700; }
+.big__row { display: grid; gap: 2px; padding: 12px 16px; border-radius: var(--radius); background: var(--card); border: 2px solid var(--line-strong); }
+.big__row--soon { border-color: var(--red); background: var(--red-soft); }
+.big__row--todo { border-color: var(--sun-line); background: var(--sun-soft); }
+.big__k { font-size: .7em; font-weight: 700; color: var(--ink-2); }
+.big__row--todo .big__k { color: var(--sun-ink); }
+.big__v { font-size: 1.15em; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.big__v--todo { font-size: 1em; }
+.big__s { font-size: .7em; font-weight: 600; color: var(--ink-2); }
+.big__alert { margin: 0; display: flex; align-items: center; gap: 12px; font-weight: 700; color: var(--red-ink); font-size: 1.1em; }
+.big__alert svg { flex: 0 0 auto; color: var(--red); }
+.big__do { margin: 0; padding: 16px; border-radius: var(--radius); border: 3px solid var(--red); background: var(--red-soft); font-weight: 700; color: var(--ink); }
+.big__calls { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.big__calls a { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-height: 56px; padding: 8px 0; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 6px; }
+.big__calls b { font-size: 1.15em; }
+.big__close { font-size: .8em; min-height: 64px; max-width: 900px; margin: 0 auto; }
+.big form { margin: 0; }
+html[data-contrast="more"] .big__row, html[data-contrast="more"] .big__do { border-color: var(--hc-ink); }
+@media (forced-colors: active) {
+  .is-reading { outline: 3px solid Highlight; }
+  .reading, .big__row, .big__do, .call__alt-btn, .copy-btn { border: 1px solid CanvasText; }
+}

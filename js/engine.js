@@ -159,7 +159,7 @@
   // 개인 휴대폰으로 연락하라고 하면 이상한 곳(공공·금융). 택배 기사는 휴대폰을 쓰므로 뺐어요.
   const INST_WORDS = ['국민건강보험', '건강보험공단', '국민연금', '경찰', '검찰', '지검', '법원', '국세청', '정부', '금융감독원', '금감원', '은행', '카드사', '구청', '시청', '군청', '관세청', '한전', '한국전력', '도시가스', '가스공사', '수도사업', '주민센터', '행정복지센터'];
   // 공공기관 이름(이 이름으로 공식이 아닌 링크를 보내면 사칭이에요)
-  const PUBLIC_WORDS = /국민건강보험|건강보험|국민연금|경찰|검찰|지검|법원|국세청|정부|금융감독원|금감원|구청|시청|군청|도청|관세청|관세|세관|우체국|한전|한국전력|도로공사|주민센터|행정복지센터|질병관리청|행정안전부|국토교통부|교통민원|이파인|위택스|홈택스|정부24|하이패스|통행료|고용센터|근로복지공단|한국장학재단|교통안전공단|국민비서/;
+  const PUBLIC_WORDS = /한국인터넷진흥원|인터넷진흥원|개인정보보호위원회|방송통신위원회|국민건강보험|건강보험|국민연금|경찰|검찰|지검|법원|국세청|정부|금융감독원|금감원|구청|시청|군청|도청|관세청|관세|세관|우체국|한전|한국전력|도로공사|주민센터|행정복지센터|질병관리청|행정안전부|국토교통부|교통민원|이파인|위택스|홈택스|정부24|하이패스|통행료|고용센터|근로복지공단|한국장학재단|교통안전공단|국민비서/;
   // 대표번호(문서에 없어도 안내해도 되는 번호)
   const KNOWN_NUMBERS = new Set(['110', '112', '118', '119', '120', '123', '126', '132', '182', '1332', '1350', '1355', '1577-1000', '1599-2000', '1588-2504', '1588-0075']);
 
@@ -189,6 +189,42 @@
     const ch = String(w).trim().slice(-1); const code = ch.charCodeAt(0);
     const jong = (code >= 0xac00 && code <= 0xd7a3) ? (code - 0xac00) % 28 : (hasBatchim(w) ? 1 : 0);
     return w + (jong === 0 || jong === 8 ? '로' : '으로');
+  }
+  /* 8차(일반인 2차 A1·A3): 조사를 앞말에 맞춰 붙이는 한 군데 함수. jo('압류', '으로') → '압류로', jo('동의서', '을') → '동의서를'
+   * 조사는 짝 어느 쪽으로 써도 돼요(을/를, 이/가, 은/는, 과/와, 으로/로, 이나/나, 이에요/예요, 이라고/라고, 이랑/랑).
+   * 괄호·따옴표로 끝나면 괄호 앞 낱말이 아니라 괄호 안 마지막 글자를 봐요(읽을 때 그 글자 뒤에 조사가 오니까요). */
+  const JOSA_PAIRS = [['을', '를'], ['이', '가'], ['은', '는'], ['과', '와'], ['으로', '로'], ['이나', '나'], ['이에요', '예요'], ['이라고', '라고'], ['이랑', '랑'], ['이라', '라'], ['이면', '면'], ['이든', '든']];
+  function lastJong(w) {
+    const t = String(w).trim().replace(/[)\]」』"'’”\s.]+$/, '');
+    const ch = t.slice(-1), code = ch.charCodeAt(0);
+    if (code >= 0xac00 && code <= 0xd7a3) return (code - 0xac00) % 28;
+    if (/[0-9]/.test(ch)) return ({ 0: 21, 1: 8, 3: 16, 6: 1, 7: 8, 8: 8 })[ch] || 0; // 영(ㅇ)·일(ㄹ)·삼(ㅁ)·육(ㄱ)·칠·팔(ㄹ)
+    if (/[LlMmNnRr]/.test(ch)) return /[Ll]/.test(ch) ? 8 : 4;
+    return 0;
+  }
+  function jo(word, j) {
+    const w = String(word == null ? '' : word);
+    const pair = JOSA_PAIRS.find(p => p.includes(j));
+    if (!pair) return w + j;
+    const jong = lastJong(w);
+    if (pair[0] === '으로') return w + (jong === 0 || jong === 8 ? '로' : '으로');
+    return w + (jong ? pair[0] : pair[1]);
+  }
+  // 이미 만든 문장의 틀린 조사를 바로잡는 안전망(받침 없는 말·ㄹ받침 뒤 '으로', 괄호 뒤 조사). 낱말 속 글자는 건드리지 않아요.
+  function fixJosaText(v) {
+    if (typeof v !== 'string' || !v) return v;
+    let s = v.replace(/([가-힣])으로(?=[\s,.!?)\]]|$|부터|는|도|서|써|의|만)/g, (m, c) => { const j = (c.charCodeAt(0) - 0xac00) % 28; return j === 0 || j === 8 ? c + '로' : m; });
+    // '재산 압류(재산 압류 등)으로' 같은 겹친 괄호를 먼저 지워요
+    s = s.replace(/([가-힣][가-힣 ]{1,14})\(\s*\1\s*(?:등)?\s*\)/g, '$1');
+    // 괄호 뒤 조사는 괄호 앞 낱말을 따라요: '권리(갱신요구권)를', '요금(체납)을'
+    s = s.replace(/([가-힣])(\([^()]{1,20}\))(을|를|이|가|은|는|과|와)(?=[\s,.!?]|$)/g, (m, c, par, j) => {
+      const pair = JOSA_PAIRS.find(p => p.includes(j));
+      const jong = lastJong(c);
+      return c + par + (jong ? pair[0] : pair[1]);
+    });
+    // 같은 말 두 번(내세요 내세요, 를를)
+    s = s.replace(/(을|를)\1(?=\s)/g, '$1');
+    return s;
   }
   function dateOnly(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
   function addDays(d, n) { const x = dateOnly(d); x.setDate(x.getDate() + n); return x; }
@@ -399,12 +435,27 @@
       if (!n || n > 1e13) continue;
       const before = text.slice(Math.max(0, m.index - 22), m.index);
       const after = text.slice(m.index + m[0].length, m.index + m[0].length + 12);
-      out.push({ value: n, idx: m.index, raw: m[0], label: labelAmount(before, after), text: wonText(n) });
+      // 8차(일반인 2차 A2·A3): 취소분(-38만 원)·단가(3,500원 × 18일)·참고 금액은 '낼 돈·받을 돈'이 아니에요
+      const sign = /[-−–]\s*$/.test(text.slice(Math.max(0, m.index - 2), m.index)) && !/\d\s*[-−–]\s*$/.test(text.slice(Math.max(0, m.index - 3), m.index));
+      const label = sign ? '빠지는 돈(취소·상계)' : labelAmount(before, after);
+      // 돈을 내거나 받는 말(납부·입금·출금·지급) 가까이 있는 금액을 먼저 골라요
+      const near = text.slice(m.index + m[0].length, m.index + m[0].length + 16).split(/[)）\n]/)[0];
+      const payNear = /납부|입금|출금|이체|빠져|빠져나|송금|지급|내\s*(?:주|세요|야)|내시|낼|청구|부과|합계|총액/.test(near) || /납부|청구|부과|합계|총액|=\s*$/.test(before.slice(-10));
+      out.push({ value: n, idx: m.index, raw: m[0], label, text: wonText(n), payNear });
     }
     return out;
   }
+  // 금액 칸에 올리지 않는 금액(빠지는 돈·단가·참고·수수료·매출)
+  const SIDE_AMOUNT = new Set(['빠지는 돈(취소·상계)', '단가', '참고 금액', '수수료', '매출']);
   function labelAmount(before, after) {
     const b = before.slice(-14);
+    if (/취소\s*(?:분|금액|액)?\s*[:：]?\s*[-−–]?\s*$|환불\s*(?:금|액)?\s*[:：]?\s*$|상계/.test(b) || /^\s*(?:은|는|이|가)?\s*[^.\n]{0,14}(?:상계|차감)\s*(?:됩|돼|될|예정|처리)/.test(after)) return '빠지는 돈(취소·상계)';
+    if (/^\s*[×xX*]\s*\d/.test(after) || /^\s*씩\s*\d/.test(after)) return '단가';
+    if (/=\s*$/.test(b)) return '합계 금액';
+    if (/참고|예시|예\)|예:\s*$/.test(b)) return '참고 금액';
+    if (/수수료\s*[:：]?\s*$/.test(b)) return '수수료';
+    if (/매출(?:\s*(?:금액|액|대금))?\s*[:：]?\s*$/.test(b)) return '매출';
+    if (/신청\s*비용|독촉\s*(?:절차)?\s*비용/.test(b)) return '절차 비용';
     if (/진료비\s*총액|총\s*진료비|공단\s*부담/.test(b)) return '진료비 총액';
     if (/(?:절차|소송|집행)\s*비용|송달료|인지대/.test(b)) return '절차 비용';
     if (/납기\s*후|기한\s*후|기한\s*경과|마감\s*후/.test(b)) return '마감 지나면';
@@ -425,12 +476,15 @@
     return '금액';
   }
   function pickAmount(amounts, direction) {
-    if (!amounts.length) return null;
+    // 8차: 빠지는 돈·단가·참고 금액은 금액 칸에 올리지 않아요(그것밖에 없으면 칸을 비워요)
+    const main = amounts.filter(a => !SIDE_AMOUNT.has(a.label));
+    if (!main.length) return null;
     const order = direction === 'receive'
-      ? ['돌려받을 돈', '받을 수 있는 돈', '내야 할 돈', '금액']
-      : ['내야 할 돈', '청구하는 돈', '미리 내면 깎인 금액', '과태료', '범칙금', '보험료', '월세', '보증금', '올려 달라는 금액', '돌려받을 돈', '받을 수 있는 돈', '결제 금액(문자 내용)', '금액', '절차 비용', '마감 지나면'];
+      ? ['돌려받을 돈', '받을 수 있는 돈', '내야 할 돈', '합계 금액', '금액']
+      : ['내야 할 돈', '합계 금액', '청구하는 돈', '미리 내면 깎인 금액', '과태료', '범칙금', '보험료', '월세', '보증금', '올려 달라는 금액', '돌려받을 돈', '받을 수 있는 돈', '결제 금액(문자 내용)', '금액', '절차 비용', '마감 지나면'];
     const rank = a => { const i = order.indexOf(a.label); return i < 0 ? 99 : i; };
-    return amounts.slice().sort((a, b) => rank(a) - rank(b) || b.value - a.value)[0];
+    // 같은 이름표끼리는 내기·받기 말 가까이 있는 금액을 먼저, 그다음 큰 금액
+    return main.slice().sort((a, b) => rank(a) - rank(b) || (b.payNear ? 1 : 0) - (a.payNear ? 1 : 0) || b.value - a.value)[0];
   }
 
   /* ---------- 올려 달라는 금액(월세 80만원을 90만원으로) ---------- */
@@ -578,7 +632,7 @@
     const nonShortBad = badUrls.filter(u => !u.short);
     if (pubName && badUrls.length && shortMsg) {
       add(2, `'${pubName}' 같은 공공기관 이름을 쓰면서 공식 주소(go.kr·or.kr)가 아닌 링크를 보냈어요. 공공기관은 이런 주소를 쓰지 않아요.`, true);
-      if (/과태료|범칙금|벌금|환급|미납|체납|납부|요금|세금|보험료|관세|미수령|지원금|조회|확인/.test(text)) add(2, '돈 이야기(과태료·환급·미납 등)를 하면서 링크로 조회하게 해요. 진짜 고지는 공식 앱·누리집이나 우편으로 와요.', true);
+      if (/과태료|범칙금|벌금|환급|미납|체납|납부|요금|세금|보험료|관세|미수령|지원금|조회|확인|유출|보호\s*조치|피해/.test(text)) add(2, '돈 이야기(과태료·환급·미납 등)를 하면서 링크로 조회하게 해요. 진짜 고지는 공식 앱·누리집이나 우편으로 와요.', true);
     } else if (mimic && /카카오|국민|신한|우리|하나|농협|기업|토스|은행|카드|뱅크|네이버|쿠팡|택배|KB|NH|Kakao|Naver|Coupang|Shinhan|Woori|Hana|Toss|\bbank\b|\bcard\b/i.test(text) && nonShortBad.length) {
       add(2, '회사 이름과 그 이름을 흉내 낸 주소가 함께 있어요. 진짜 회사는 자기 공식 주소만 써요.', true);
     }
@@ -636,13 +690,15 @@
     if (/핀\s*번호|PIN\s*번호|상품권\s*번호|카드\s*뒷면/.test(text)) add(2, '상품권 핀번호나 카드 뒷면 사진을 달라고 해요.', true);
     // '인증번호 [736201]를 입력해 주세요'는 인증번호를 알려 주는 문자예요(달라는 게 아니에요)
     if (/(?:비밀번호|인증\s*번호|OTP|보안\s*카드|신분증\s*(?:사진|촬영))/.test(credAsk.replace(/인증\s*번호\s*[\[(【]?\s*\d{4,8}[^.\n]*/g, '')) && shortMsg) add(3, '비밀번호·인증번호·신분증 사진을 달라고 해요. 기관과 가족 누구도 문자로 이렇게 묻지 않아요.', true);
-    const familyLure = /(?:엄마|아빠|어머니|아버지|아들|딸|이모|삼촌)/.test(text) && /(?:폰|휴대폰|핸드폰)\s*(?:이\s*)?(?:고장|깨|액정|수리|분실|잃어)|번호\s*(?:가\s*)?(?:바뀌|바꿨|새로)|(?:폰|휴대폰|핸드폰)\s*(?:을|를)?\s*(?:바꿨|바꿈|바뀌었|바꾸게|새로\s*(?:샀|바꿨))|임시\s*(?:폰|번호|휴대폰)|새\s*번호/.test(text);
+    const familyLure = /(?:엄마|아빠|어머니|아버지|아들|딸|이모|삼촌)/.test(text) && /(?:폰|휴대폰|핸드폰)\s*(?:이\s*)?(?:고장|깨|액정|수리|분실|잃어)|번호\s*(?:가\s*)?(?:바뀌|바꿨|새로)|(?:폰|휴대폰|핸드폰)\s*(?:을|를)?\s*(?:바꿨|바꿈|바뀌었|바꾸게|새로\s*(?:샀|바꿨))|임시\s*(?:폰|번호|휴대폰)|새\s*번호|액정\s*(?:이\s*)?(?:깨|나가|고장)|(?:폰|휴대폰|핸드폰)이\s*(?:안\s*(?:돼|되)|꺼져|먹통)/.test(text);
     if (familyLure) {
       add(4, '가족인 척하며 휴대폰이 고장 났다고 해요. 가족인 척하는 사기에서 가장 흔한 수법이에요.', true);
       if (!gift && !transfer && /계좌|송금|이체|돈|입금|결제|앱|링크|인증|\d\s*만\s*원/.test(text)) add(2, '가족이라면서 돈이나 계좌, 인증을 부탁해요.', true);
       else if (transfer && !gift) add(2, '가족이라면서 돈을 보내 달라고 해요.', true);
       // 7차(6차 심사3-5): '폰 바꿨어 카톡 추가해줘'(돈 요구 전 단계)도 메신저로 옮기게 하면 높음
       if (/카톡|카카오톡|친구\s*추가|메신저|텔레그램|라인/.test(text)) add(2, '가족이라면서 새 번호의 카톡·메신저로 옮겨 오게 해요. 그다음에 돈이나 인증을 부탁하는 수법이에요.', true);
+      // 8차(일반인 B3): '대신 결제해 줘 + 링크 눌러 본인인증'
+      if (/대신\s*(?:결제|구매|사\s*줘|인증)/.test(text) && (urls.length || /링크|본인\s*인증/.test(text))) add(2, '가족이라면서 링크를 눌러 대신 결제·본인인증을 하게 해요. 누르면 내 휴대폰과 돈이 넘어갈 수 있어요.', true);
     }
     // 7차(6차 심사3-5): 거래처 결제 계좌가 바뀌었다며 새 계좌로 보내라는 문자·메일(BEC, 기업 메일 사기)
     const bec = /(?:결제|입금|송금|거래|대금|수취|받는)\s*계좌[^.\n]{0,12}(?:변경|바뀌|바꾸|교체)|계좌\s*(?:가|를|이)?\s*(?:변경|바뀌었|바꿨)|(?:신규|새|변경된|바뀐)\s*계좌/.test(credAsk)
@@ -896,7 +952,12 @@
     if (RECOVERY_NOTICE_RE(text)) return 'general';
     // 7차(6차 심사4-6): 학자금·대출 자동이체 예정 안내는 통장 알림이 아니라 상환 안내예요
     if (/학자금|장학재단|대출/.test(text) && /상환|자동\s*이체\s*예정/.test(text) && !/환급|승인\s*(?:가능|완료)|대환|저금리/.test(text) && /\d\s*원/.test(text)) return 'general';
+    // 8차(일반인 A2): 카드 매출 정산 안내는 알림 문자로 보고 세부 종류(정산)로 나눠요
+    if (SETTLEMENT_RE.test(text) && !/체납|미납|독촉/.test(text)) return 'notice';
     if (key === 'notice') return key;
+    // 8차(일반인 B2·B5): 영유아 건강검진, 공익직불금·보육료 바우처 신청
+    if (/영유아\s*(?:건강\s*)?검진/.test(text) && !/과태료|체납/.test(text)) return 'checkup';
+    if (BENEFIT_RE.test(text) && /신청|갱신/.test(text) && !/체납|미납|환수|부정\s*수급/.test(text) && ['general', 'admin', 'school', 'tax'].includes(key)) return 'admin';
     // 7차(일반인 B5): 농지 처분의무 통지
     if (FARMLAND_RE.test(text)) return 'admin';
     // 7차(일반인 B5): 공사 때문에 물·전기가 잠시 끊기는 안내(요금 체납과 달라요)
@@ -922,7 +983,10 @@
   /* ---------- 방향(돈 내기/받기/답하기/알림/경고) ---------- */
   function detectDirection(key, text, amounts, subtype, stage) {
     if (key === 'smishing') return 'warn';
-    if (key === 'notice') return 'info';
+    if (key === 'notice') return subtype === 'settlement' ? 'receive' : 'info';
+    if (key === 'lease' && subtype === 'deposit_return') return 'receive';
+    if (key === 'general' && subtype === 'rejob_report') return 'reply';
+    if (key === 'admin' && subtype === 'benefit_apply') return /갱신/.test(text) ? 'reply' : 'receive';
     if (key === 'medical') return subtype === 'bill' ? 'pay' : subtype === 'vaccination' ? 'reply' : 'info';
     if (key === 'fine' && (subtype === 'objection' || stage === 'conditional')) return 'reply';
     if (key === 'lease' && ['deposit', 'refusal', 'tenant_request', 'termination'].includes(subtype)) return 'reply';
@@ -987,6 +1051,16 @@
       && /공사|작업|교체|점검|보수|정비|곰사|복구|이설|설치|누수/.test(text)
       && !/체납|미납|연체|요금[^.\n]{0,10}(?:밀|내지|안\s*내)|납부/.test(text);
   }
+  /* 8차(일반인 평가단 2차) 새 세부 종류를 가리는 말 */
+  function DEPOSIT_RETURN_RE(text) {
+    return /보증금/.test(text) && /퇴실|퇴거|이사\s*(?:날|일|예정)|집을\s*비우/.test(text) && /반환|돌려\s*(?:드|받|줍|준)/.test(text)
+      && !/임차권\s*등기|전세\s*사기|대항력|우선\s*변제|반환\s*(?:청구|소송)|지급\s*명령|돌려\s*받지\s*못|못\s*받/.test(text);
+  }
+  function REJOB_RE(text) {
+    return /재취업\s*활동|구직\s*활동/.test(text) && /보고|내역|입력|미입력|미제출|등록/.test(text) && !/실업\s*인정\s*일/.test(text);
+  }
+  const BENEFIT_RE = /바우처|직불금|직접\s*지불금|보육료\s*지원|아동\s*수당|부모\s*급여|아이\s*행복\s*카드/;
+  const SETTLEMENT_RE = /가맹점[^.\n]{0,20}(?:정산|매출|대금)|매출\s*대금|카드\s*매출[^.\n]{0,10}(?:정산|입금)/;
   function detectSubtype(key, text) {
     if (key === 'court') {
       if (/상속\s*(?:포기|재산|인\s*조회|개시)|한정\s*승인|안심\s*상속/.test(text)) return 'inheritance';
@@ -1011,6 +1085,8 @@
     }
     if (key === 'lease') {
       if (/(?:월세|차임)[^.\n]{0,16}(?:연체|밀|미납)/.test(text) && /해지/.test(text)) return 'arrears';
+      // 8차(일반인 A4): 퇴실·보증금 반환 일정·원상복구비 공제 안내(못 돌려받는 다툼과 달라요)
+      if (DEPOSIT_RETURN_RE(text)) return 'deposit_return';
       if (/보증금[^.\n]{0,14}(?:돌려\s*받지|반환하지|반환\s*받지|못\s*받|미반환|반환\s*(?:청구|소송|지연))|임차권\s*등기|전세\s*사기|대항력|우선\s*변제/.test(text)) return 'deposit';
       if (/(?:^|\n|저는\s*)\s*(?:임차인|세입자)\s*[가-힣○OＯ*]{0,5}\s*(?:입니다|올림|드림)|(?:임차인|세입자)\s*[가-힣○OＯ*]{1,5}\s*(?:올림|드림)|갱신을?\s*요구합니다|갱신\s*요구서|갱신\s*요구권을?\s*(?:행사|씁니다|사용)/.test(text) && !/거절/.test(text)) return 'tenant_request';
       if (/(?:갱신|재계약|연장)[^.\n]{0,14}거절|거절합니다|거절함|실\s*거주|실제\s*거주|직접\s*(?:거주|살|입주)/.test(text)) return 'refusal';
@@ -1036,11 +1112,15 @@
       if (INSPECTION_RE.test(text)) return 'car_inspection';
       if (LICENSE_RE.test(text)) return 'license_renewal';
       if (/발급(?:이)?\s*완료|발급되었|방문\s*수령|수령\s*(?:하세요|하시기|가능)|찾아\s*가세요/.test(text)) return 'pickup';
+      // 8차(일반인 B2·B5): 보육료 바우처 자격 갱신·공익직불금 신청(돌려받는 돈이 아니라 신청해야 받는 지원)
+      if (BENEFIT_RE.test(text) && /신청|갱신/.test(text)) return 'benefit_apply';
       return '';
     }
     if (key === 'checkup') {
       // 검진 결과 통보(이상소견·재검·확진검사)는 '검진 받으세요'와 달라요(심사4-1)
       if (/검진\s*결과|이상\s*소견|재\s*검(?:사)?|확진\s*검사|2차\s*검진|소견이\s*있/.test(text)) return 'result';
+      // 8차(일반인 B2): 영유아 건강검진(아이 월령별)은 어른 검진(금식·대변 통)과 달라요
+      if (/영유아/.test(text)) return 'infant';
       return '';
     }
     if (key === 'tax') {
@@ -1074,6 +1154,8 @@
       // 6차(5차 심사4-1·4-2·4-5·4-6)
       if (/부정\s*수급/.test(text) && /출석|사실\s*확인|조사/.test(text) && !/반환\s*(?:금액|명령)|환수\s*(?:금액|결정)|납부\s*기한|\d\s*원/.test(text)) return 'fraud_summons';
       if (SUMMONS_RE.test(text) && /노동청|고용노동|근로\s*감독|진정\s*사건|임금\s*체불/.test(text)) return 'labor_summons';
+      // 8차(일반인 A5): 재취업활동(구직활동) 내역 보고·입력 요구는 실업인정일 안내와 달라요
+      if (REJOB_RE(text)) return 'rejob_report';
       if (JOBSEEKER_RE(text)) return 'jobseeker_pay';
       if (/산재\s*보험료|고용\s*보험료|산업재해보상보험료/.test(text) && /체납|미납|연체|독촉|납부/.test(text)) return 'social_ins_arrears';
       if (/내용\s*증명/.test(text)) return 'certified_mail';
@@ -1088,6 +1170,8 @@
       return '';
     }
     if (key === 'notice') {
+      // 8차(일반인 A2): 카드 가맹점 매출대금 정산(가게로 들어올 돈)
+      if (SETTLEMENT_RE.test(text)) return 'settlement';
       if (/배송|배달|택배|운송장/.test(text)) return 'delivery';
       if (/출금|입금|잔액|결제|승인|이용금액/.test(text)) return 'bank';
       if (/인증\s*번호/.test(text)) return 'auth';
@@ -1142,7 +1226,7 @@
     [/갱신\s*여부를/g, '계약을 이어 갈지'],
     [/귀하의\s*/g, '이 '], [/귀하(?:께서는|께서|는)\s*/g, ''], [/익월/g, '다음 달'], [/당월/g, '이번 달'],
 [/(번호판(?:을|이)?)\s*영치합니다/g, '$1 떼어 가요(영치)'], [/영치합니다/g, '번호판을 떼어 가요(영치)'],
-    [/회신해\s*주세요/g, '답장을 보내 주세요'], [/제출해\s*주세요/g, '내 주세요'], [/출금됩니다/g, '빠져나가요'], [/출금\s*예정입니다/g, '빠져나갈 예정이에요'],
+    [/회신해\s*주세요/g, '답장을 보내 주세요'], [/제출해\s*주세요/g, '내세요'], [/미신청\s*시/g, '신청하지 않으면'], [/미입력\s*시/g, '입력하지 않으면'], [/미제출\s*시/g, '내지 않으면'], [/출금됩니다/g, '빠져나가요'], [/출금\s*예정입니다/g, '빠져나갈 예정이에요'],
     [/필히/g, '꼭'], [/체납액/g, '밀린 돈'], [/미납\s*시/g, '안 내면'], [/납기\s*내/g, '마감일 안에'], [/납기\s*후/g, '마감일 뒤'],
     [/의견\s*제출\s*기한\s*내에?/g, '마감일까지'], [/기한\s*내(?:에)?(?![가-힣])/g, '기한 안에'],
     [/납부\s*기한|납기일/g, '마감일'],
@@ -1164,6 +1248,9 @@
   ];
   // 심사위원 5의 2차 지적: 문장별 쉬운 말에 남던 한자어·법 용어를 풀어 써요(INLINE 뒤, 끝말 바꾸기 전에)
   const PLAIN_MORE = [
+    // 8차(일반인 B4): '지방세법 및 같은 법 시행령에 따라' 같은 법 이름 여러 개를 통째로 빼요('지방세법과 번호판이 영치되고'가 되지 않게)
+    [/[가-힣]+법(?:\s*시행령|\s*시행규칙)?(?:\s*제\s*\d+\s*조(?:의\s*\d+)?)?\s*(?:및|과|와|,|·|그리고)\s*(?:같은\s*법\s*|동법\s*)?[가-힣\s]{0,20}?(?:법|시행령|시행규칙)(?:\s*제\s*\d+\s*조(?:의\s*\d+)?)?\s*에\s*(?:따라|의거하여|의거|의하여)\s*/g, ''],
+    [/[가-힣]+법(?:\s*제\s*\d+\s*조(?:의\s*\d+)?)?과\s+같은\s*법\s*[^\s]*에\s*따라\s*/g, ''],
     [/[가-힣]+법(?:\s*시행령)?\s*제\s*\d+\s*조(?:의\s*\d+)?(?:\s*제\s*\d+\s*항)?(?:을|를)\s*위반/g, '법을 위반'],
     [/[가-힣]+법(?:\s*시행령)?\s*제\s*\d+\s*조(?:의\s*\d+)?(?:\s*제\s*\d+\s*항)?에\s*(?:따라|의거하여|의거)\s*/g, ''],
     [/[가-힣]{2,}법에\s*따라\s*/g, ''],
@@ -1195,7 +1282,7 @@
       return plain + (j ? ({ 이: '이', 가: '이', 은: '은', 는: '은', 을: '을', 를: '을', 와: '과', 과: '과' })[j] : '');
     }],
     [/(?<!\()단전(?!\))/g, '전기 끊김'], [/(?<!\()단수(?!\))/g, '물 끊김'], [/납부\s*지연\s*가산세/g, '늦게 내서 더 붙는 세금'], [/(?<![(가-힣])가산세(?!\))/g, '더 붙는 세금'],
-    [/납부해\s*주세요|납부해\s*주십시오/g, '내 주세요'], [/납부\s*(?:방법|장소|안내)/g, m => '내는 ' + m.replace(/납부\s*/, '')],
+    [/납부해\s*주세요|납부해\s*주십시오/g, '내세요'], [/납부\s*(?:방법|장소|안내)/g, m => '내는 ' + m.replace(/납부\s*/, '')],
     [/(?:은행|가상계좌|위택스|홈택스)(?:에서|로)?\s*납부\s*가능/g, m => m.replace(/납부\s*가능/, '낼 수 있음')],
     [/납부(?:가|를)\s*/g, '내기를 '],
     [/체납\s*시|체납하면/g, '안 내고 밀리면'],
@@ -1258,7 +1345,7 @@
     s = s.replace(/(압류|끊김|체납\))을(?=\s)/g, '$1를').replace(/(밀림\(체납\))(이|을)(?=\s)/g, (m, w, j) => w + (j === '이' ? '이' : '을'));
     // 줄머리 기호·번호만 지워요(2026.12.31. 같은 날짜는 지키기)
     s = s.replace(/^\s*(?:[※*·•\-○◦▶►■□◎●]+|[①-⑳]|\(\d{1,2}\)|\d{1,2}[.)](?![\d.])|[가-하][.)](?=\s))\s*/, '');
-    return s.trim();
+    return fixJosaText(s.trim());
   }
   function splitSentences(text) {
     return text
@@ -1425,7 +1512,18 @@
     const okDays = new Set(extractDates(src, today).map(d => `${d.date.getMonth() + 1}-${d.date.getDate()}`));
     const res = src ? analyze(src, { today }) : null;
     if (res && res.deadline && res.deadline.iso) { const [, mm, dd] = res.deadline.iso.split('-'); okDays.add(`${+mm}-${+dd}`); }
-    for (const d of extractDates(s, today)) if (!okDays.has(`${d.date.getMonth() + 1}-${d.date.getDate()}`)) out.push(d.raw.trim());
+    // 8차: 베트남어 등 외국어 문장은 날짜를 일/월(9/12 = 12월 9일)로 써요. 한글이 거의 없는 문장이면 뒤집은 순서도 인정해요
+    const foreign = (s.match(/[가-힣]/g) || []).length < s.replace(/\s/g, '').length * 0.2;
+    for (const d of extractDates(s, today)) {
+      if (okDays.has(`${d.date.getMonth() + 1}-${d.date.getDate()}`)) continue;
+      const sw = foreign && String(d.raw).match(/(\d{1,2})\s*\/\s*(\d{1,2})/);
+      if (sw && okDays.has(`${+sw[2]}-${+sw[1]}`)) continue;
+      out.push(d.raw.trim());
+    }
+    if (foreign) for (const m2 of s.matchAll(/(?<![\d.,])(\d{1,2})\s*\/\s*(\d{1,2})(?!\d|[.,]\d)/g)) {
+      const a = +m2[1], b = +m2[2];
+      if (a > 12 && b >= 1 && b <= 12 && !okDays.has(`${b}-${a}`)) out.push(m2[0]);
+    }
     // 전화번호: 원문에 있거나 대표번호 목록에 있는 것만 인정
     const srcNums = new Set((src.match(/\d[\d-]{1,}\d/g) || []).map(phoneDigits));
     const phoneRe = /(?<![\d-])(0\d{1,2}-?\d{3,4}-?\d{4}|1[5-9]\d{2}-?\d{4})(?![\d-])/g;
@@ -1845,7 +1943,9 @@
   function cleanWhat(s) {
     return plainify(s)
       .replace(/^\s*(?:[-–·•※○●■□▶]+|\d{1,2}[.)])\s*/, '')
-      .replace(/\s*[,:：]\s*$/, '').replace(/\s{2,}/g, ' ').replace(/\(\s*\)/g, '').trim();
+      .replace(/\s*[,:：]\s*$/, '').replace(/\s{2,}/g, ' ').replace(/\(\s*\)/g, '').trim()
+      // 8차(일반인 A3): '참가 동의서는 내 주세요'·'동의서는 답장을 보내 주세요' → '참가 동의서 내기'
+      .replace(/^(.{2,24}?)(?:은|는)\s+(?:답장을\s+)?(?:보내|내)\s*(?:주세요|세요)\.?$/, '$1 내기');
   }
   function extractAsks(text, today) {
     const t0 = dateOnly(today);
@@ -1862,14 +1962,15 @@
       const ds = extractDates(seg, today);
       if (!ds.length) {
         // 날짜 없이 부탁하는 문장(차를 지상에 대 주세요, 신분증을 가져오세요)도 할 일로 모아 둬요
-        if (/(?:주시기\s*바랍니다|해\s*주세요|주십시오|하십시오|하세요|바랍니다)[.\s]*$/.test(seg) && seg.length <= 90 && !/문의|궁금|감사/.test(seg)) todo.push({ iso: '', dateText: '', what: cleanWhat(seg), text: cleanWhat(seg), kind: 'do', until: false });
+        if (/(?:주시기\s*바랍니다|해\s*주세요|주십시오|하십시오|하세요|바랍니다)[.\s]*$/.test(seg) && seg.length <= 90 && !/문의|궁금|감사|안녕|반갑|수고|건강하/.test(seg)) todo.push({ iso: '', dateText: '', what: cleanWhat(seg), text: cleanWhat(seg), kind: 'do', until: false });
         continue;
       }
       const head = seg.match(/^([^:：\n]{2,24}?)\s*[:：]\s*(.*)$/);
       const generic = head && GENERIC_HEAD.test(head[1].trim());
       if (!ASK_VERB.test(seg) && !(head && !generic) && !(generic && title) && !/합니다|됩니다|예정|실시/.test(seg)) continue;
       const a = ds[0], b = ds.find(d => d.isRangeEnd && d !== a) || (ds[1] && /^\s*(?:[(（][^)）]{1,3}[)）])?\s*부터/.test(seg.slice(a.idx + a.len)) && /^\s*(?:[(（][^)）]{1,3}[)）])?\s*까지/.test(seg.slice(ds[1].idx + ds[1].len)) ? ds[1] : null);
-      const until = /까지|기한|마감|이내/.test(seg.slice(a.idx + a.len, a.idx + a.len + 8)) || !!b;
+      // 8차(일반인 A3): '12월 8일부터 12일까지 단축수업' 같은 기간은 마감이 아니라 일정이에요(내기·신청 말이 있을 때만 마감)
+      const until = /까지|기한|마감|이내/.test(seg.slice(a.idx + a.len, a.idx + a.len + 8)) || (!!b && /제출|신청|접수|납부|입금|회신|마감|기한|모집|내\s*주|접종|검진/.test(seg));
       let dateText = b ? `${fmtSmart(a.date, t0)}~${fmtSmart(b.date, t0)}` : fmtSmart(a.date, t0) + (a.time ? ' ' + a.time : '');
       // 날짜 글자(요일·시각·까지 포함)를 문장에서 빼고 남은 말을 할 일로 써요
       let rest = seg;
@@ -1898,7 +1999,7 @@
   }
   // 합계 금액이 다른 금액들의 합과 같으면 그 금액들을 내역으로 보여 줘요(세액 + 가산세, 원비 = 특활비 + 현장학습비 + 간식비)
   function itemName(text, idx) {
-    let part = text.slice(Math.max(0, idx - 24), idx).split(/[\d\n(),，·:：/=+]/).pop().trim();
+    let part = text.slice(Math.max(0, idx - 24), idx).split(/[\d\n(),，·:：/=+]/).pop().trim().replace(/^(?:[-–•·*※○●■□▶]+|\d{1,2}[.)])\s*/, '');
     for (let i = 0; i < 3; i++) part = part.replace(/^(?:원|월|일|및|와|과|그리고|또는|또|중|이번|각각|합|총)\s+/, '');
     if (part.length > 14 || /에\s*대하여|에\s*대한|으로|에서/.test(part)) part = part.split(/\s+/).pop();
     part = part.replace(/\s*(?:은|는|이|가|을|를|으로|로)$/, '').replace(/^금$/, '').trim();
@@ -1941,6 +2042,8 @@
   }
   function ocrDoubtsOf(text, ocr) {
     const out = [];
+    // 8차(일반인 A1): 글로 넣은 문서에는 '사진에서 잘못 읽었을 수 있어요'를 말하지 않아요(고객번호 08-1234-5678 을 전화번호로 오해)
+    if (!ocr) return out;
     const add = (kind, t, why) => { if (!out.some(o => o.text === t)) out.push({ kind, text: t, why }); };
     let m;
     const ph = /(?<![\d-])(\d{1,4})[-.\s](\d{3,4})[-.\s](\d{4})(?![\d-])/g;
@@ -2145,21 +2248,23 @@
       // 합계 옆에 내역을 한 줄로(일반인 A2: 128만 원 안에 가산세 16만 원)
       const line = result.amountBreakdown.map(b => `${b.label} ${b.text}`).join(' + ');
       result.amountNote = `${result.amount.text} = ${line}`;
-      if (result.summary.includes(result.amount.text) && !result.summary.includes(line) && key !== 'school') result.summary = result.summary.replace(result.amount.text, `${result.amount.text}(${line})`);
+      if (result.summary.includes(result.amount.text) && !result.summary.includes(line) && key !== 'school' && result.amountBreakdown.length <= 3) result.summary = result.summary.replace(result.amount.text, `${result.amount.text}(${line})`);
     }
     // 지급명령: 원금 + 지연손해금(이율) + 독촉절차비용, 이의신청서 낼 곳
     if (key === 'court' && subtype === 'payment_order') {
       const principal = amounts.find(a => a.label === '청구하는 돈');
       const cost = amounts.find(a => a.label === '절차 비용');
-      const rate = text.match(/연\s*(\d+(?:\.\d+)?)\s*%[^.\n]{0,30}(?:지연\s*손해금|이자)|(?:지연\s*손해금|이자)[^.\n]{0,20}연\s*(\d+(?:\.\d+)?)\s*%/);
+      const rate = text.match(/연\s*(\d+(?:\.\d+)?)\s*%[^.\n]{0,30}(?:지연\s*손해금|이자|계산한\s*(?:돈|금원|금액))|(?:지연\s*손해금|이자)[^.\n]{0,20}연\s*(\d+(?:\.\d+)?)\s*%/);
+      // 8차(일반인 B1): '신청비용'·'독촉비용'도 같은 절차 비용이에요(문서에 적힌 이름 그대로 보여 줘요)
+      const costName = (text.match(/(독촉\s*절차\s*비용|신청\s*비용|독촉\s*비용|절차\s*비용)/) || ['독촉절차비용'])[0].replace(/\s+/g, '');
       const court = (text.match(/([가-힣]+(?:지방법원|가정법원)(?:\s*[가-힣]+지원)?)/) || [])[1];
       const bd = [];
       if (principal) bd.push({ label: '원금', value: principal.value, text: principal.text });
       if (rate) bd.push({ label: '지연손해금', value: null, text: `연 ${rate[1] || rate[2]}%(다 갚는 날까지 날마다 붙어요)` });
-      if (cost) bd.push({ label: '독촉절차비용', value: cost.value, text: cost.text });
+      if (cost) bd.push({ label: costName, value: cost.value, text: cost.text });
       if (bd.length >= 2) {
         result.amountBreakdown = bd;
-        result.amountNote = `${principal ? `원금 ${principal.text}에 ` : ''}${[rate ? `연 ${rate[1] || rate[2]}% 지연손해금` : '', cost ? `독촉절차비용 ${cost.text}` : ''].filter(Boolean).join('과 ')}이 더해져요. 실제로 내라는 돈은 원금보다 많아요.`;
+        result.amountNote = `${principal ? `원금 ${principal.text}에 ` : ''}${jo([rate ? `연 ${rate[1] || rate[2]}% 지연손해금` : '', cost ? `${costName} ${cost.text}` : ''].filter(Boolean).join('과 '), '이')} 더해져요. 실제로 내라는 돈은 원금보다 많아요.`;
         result.summary = result.summary.replace(/\s+$/, '') + ' ' + result.amountNote;
       }
       const where = court ? `이의신청서는 이 명령을 보낸 ${court}에 내세요. 직접 가거나 우편으로 내고, 전자소송(ecfs.scourt.go.kr)으로도 낼 수 있어요.` : '이의신청서는 이 명령을 보낸 법원에 내세요. 전자소송(ecfs.scourt.go.kr)으로도 낼 수 있어요.';
@@ -2195,7 +2300,7 @@
       }
       if (other.length) {
         result.otherChanges = other;
-        result.actions.push(`${other.map(o => `${o.what}도 ${o.fromText}에서 ${o.toText}으로 바뀐대요`).join(', ')}. ${other[0].what}는 월세와 따로 적혀 있어요. 무엇이 늘었는지 내역을 물어보세요.`);
+        result.actions.push(`${other.map(o => `${o.what}도 ${o.fromText}에서 ${jo(o.toText, '으로')} 바뀐대요`).join(', ')}. ${other[0].what}는 월세와 따로 적혀 있어요. 무엇이 늘었는지 내역을 물어보세요.`);
       }
       if (inc.overCap && /5%를 넘어요/.test(result.summary) && !/새로 계약/.test(result.summary)) result.summary = result.summary.replace('5%를 넘어요.', '5%를 넘어요. 5% 상한은 지금 계약을 이어 갈 때(갱신·갱신요구권) 적용돼요. 새로 계약을 맺으면 적용되지 않아요.');
     }
@@ -2259,6 +2364,354 @@
         (c.phones || []).slice(0, 3).map(p => ({ kind: 'phone', text: p.number }))
       );
     }
+    return result;
+  }
+
+  /* ---------- 8차(일반인 평가단 2차 A조·B조 10명) ----------
+   * 평가단이 새로 넣은 문서에서 '첫 금액·첫 날짜'를 잡는 규칙이 틀렸어요(취소분 38만 원, 급식비 하루치 3,500원, 단축수업 시작일 12/8).
+   * 낱말 하나로 종류를 정하던 규칙(보증금 → 지원 신청, 구직급여 → 실업인정, 바우처 → 돌려받는 돈)도 고쳤어요.
+   * 여기서는 새 세부 종류의 마감·금액(pre8), 이름·안 하면·근거(refine8), 요약·할 일(special8), 마지막 정리(post8)를 해요.
+   * 숫자·날짜는 모두 원문에서 뽑은 것만 써요. */
+  const VIOLATION_RE = /위반\s*(?:내용|사항|사실)\s*[:：]\s*([^\n]{2,80})/;
+  function violationOf(text) {
+    const m = text.match(VIOLATION_RE);
+    if (!m) return '';
+    return m[1].replace(/\s*\((?:[^()]*(?:법|조|\d{4}\s*[.\-]))[^()]*\)/g, '').replace(/\s*[.,]\s*$/, '').trim();
+  }
+  function violationPlain(v, text) {
+    if (/정기\s*검사|종합\s*검사/.test(v + text) && /미이행|미수검|안\s*받|경과/.test(v + text)) return '자동차 정기검사를 기간 안에 받지 않아서';
+    if (/건강\s*진단/.test(v) && /미실시|미이행|안\s*받|미필/.test(v)) return '종사자 건강진단을 받지 않아서';
+    return v ? `'${v}' 때문에` : '';
+  }
+  // 날짜 글자(12/5, 12월 7일) 바로 뒤의 날짜를 찾아요
+  function dateAfter(text, re, dates) {
+    const m = text.match(re);
+    if (!m) return null;
+    const at = m.index + m[0].length;
+    return dates.find(d => d.idx >= at && d.idx - at <= 6) || null;
+  }
+  function pre8(c) {
+    const { key, subtype, text, dates, amounts, t0 } = c;
+    const out = {};
+    const ev = (d, label, extra) => d ? Object.assign({ date: d.date, dday: d.dday, label, time: d.time || '' }, extra || {}) : null;
+    if (key === 'notice' && subtype === 'settlement') {
+      const sales = amounts.find(a => a.label === '매출') || amounts.find(a => /매출/.test(itemName(text, a.idx)));
+      const fee = amounts.find(a => a.label === '수수료') || amounts.find(a => /수수료/.test(itemName(text, a.idx)));
+      const cancel = amounts.find(a => a.label === '빠지는 돈(취소·상계)');
+      const pay = dateAfter(text, /입금\s*(?:예정\s*)?(?:일|날)?\s*[:：]?\s*/, dates) || dates.find(d => d.dday >= 0 && /입금|지급/.test(text.slice(d.idx + d.len, d.idx + d.len + 10)));
+      const cancelDay = cancel ? dates.find(d => d.idx > cancel.idx && d.idx - cancel.idx < 30) : null;
+      const saleDay = sales ? dates.filter(d => d.idx < sales.idx && sales.idx - d.idx < 20).pop() : null;
+      const net = sales && fee && fee.value < sales.value ? sales.value - fee.value : 0;
+      out.settle = { sales, fee, cancel, pay, cancelDay, saleDay, net };
+      if (sales) out.amount = net ? { value: net, text: wonText(net), label: '들어올 돈(매출 - 수수료)', raw: '' } : { value: sales.value, text: sales.text, label: '매출(수수료 빼기 전)', raw: '' };
+      else out.amount = null;
+      if (pay) out.deadline = ev(pay, '돈 들어오는 날');
+    }
+    if (key === 'lease' && subtype === 'deposit_return') {
+      const dep = amounts.find(a => a.label === '보증금') || amounts.find(a => /보증금/.test(text.slice(Math.max(0, a.idx - 12), a.idx)));
+      const ded = amounts.filter(a => a !== dep && /원상\s*복구|공제|청소|수리|도배|장판|관리비/.test(text.slice(Math.max(0, a.idx - 16), a.idx + a.raw.length + 20)));
+      const dedSum = ded.reduce((x, a) => x + a.value, 0);
+      const moveOut = dates.find(d => /퇴실|퇴거|이사|집을\s*비우/.test(text.slice(Math.max(0, d.idx - 12), d.idx + d.len + 14)) && d.dday >= 0);
+      const delay = (text.match(/(\d+\s*~\s*\d+\s*(?:주|일|개월)|\d+\s*(?:주|일|개월))\s*(?:정도\s*)?(?:늦어|지연)/) || [])[1];
+      out.deposit = { dep, ded, dedSum, moveOut, delay: delay ? delay.replace(/\s+/g, '') : (/늦어|지연/.test(text) ? '조금' : '') };
+      if (dep) out.amount = dedSum && dedSum < dep.value ? { value: dep.value - dedSum, text: wonText(dep.value - dedSum), label: `돌려받을 보증금(${dep.text} - 공제 ${wonText(dedSum)})`, raw: '' } : { value: dep.value, text: dep.text, label: '돌려받을 보증금', raw: '' };
+      out.deadline = moveOut ? ev(moveOut, '퇴실하는 날') : null;
+    }
+    if (key === 'general' && subtype === 'rejob_report' && c.deadline) out.deadline = Object.assign({}, c.deadline, { label: '입력 마감' });
+    if (key === 'admin' && subtype === 'benefit_apply' && c.deadline) out.deadline = Object.assign({}, c.deadline, { label: /갱신/.test(text) ? '갱신 신청 마감' : '신청 마감' });
+    if (key === 'checkup' && subtype === 'infant' && c.deadline) out.deadline = Object.assign({}, c.deadline, { label: '검진 마감' });
+    // 농지 처분의무: '통지를 받은 날부터 1년 이내'(날짜가 없으면 받은 날부터 세요)
+    if (key === 'admin' && subtype === 'farmland' && !c.deadline) {
+      const y = text.match(/(?:받은|통지\s*받은|통지를\s*받은)\s*날(?:로)?부터\s*(\d+)\s*년\s*(?:이내|안에|내)/) || text.match(/(\d+)\s*년\s*(?:이내|안에|내)/);
+      if (y) out.relativeDeadline = { days: null, months: +y[1] * 12, from: '통지를 받은 날', text: `통지를 받은 날부터 ${y[1]}년 안` };
+    }
+    // 집주인이 지금 월세 없이 '60만 원으로 올리겠다'고만 한 글
+    if (key === 'lease') {
+      const m = text.match(/(월세|차임|보증금|전세금|관리비)(?:를|을)?\s*((?:\d[\d,]*\s*(?:억|천만|백만|만|천)?\s*)+)\s*원\s*(?:으로|로)\s*(?:인상|증액|올리|올려|올립|올릴|조정)/);
+      if (m && !findIncrease(text)) {
+        const to = parseKoreanNumber(m[2]);
+        const from = (text.match(/(?:\d{1,2}|다음|내년)\s*월\s*(?:부터|분부터)|다음\s*(?:달|계약)부터|내년부터/) || [])[0];
+        if (to >= 10000) out.raiseTo = { what: /차임/.test(m[1]) ? '월세' : m[1], to, toText: wonText(to), from: from ? from.replace(/\s+/g, ' ').replace(/분부터$/, '부터') : '' };
+      }
+      out.replyBy = (text.match(/(이번\s*주\s*(?:안에|안으로|까지|중에?|내)|금주\s*(?:내|중)|\d+\s*일\s*(?:안에|이내|내))/) || [])[1] || '';
+      if (out.replyBy) out.replyBy = out.replyBy.replace(/\s+/g, ' ').replace(/이내|내$/, '안에').replace(/안으로$/, '안에').replace(/중에?$/, '안에');
+    }
+    if (key === 'fine') out.violation = violationOf(text);
+    return out;
+  }
+  function refine8(key, subtype, text, r, c) {
+    const lay2 = c.lay2 || {};
+    if (key === 'notice' && subtype === 'settlement') {
+      r.label = '카드 매출 정산 안내(가게로 들어올 돈)';
+      r.ifIgnore = '따로 할 일은 없어요. 들어온 금액이 정산 내역과 맞는지 확인하세요. 취소분은 다음 정산 금액에서 빠져요.';
+      r.basis = '';
+    } else if (key === 'lease' && subtype === 'deposit_return') {
+      r.label = '퇴실·보증금 반환 안내';
+      r.ifIgnore = '공제(빼는 돈)의 근거를 확인하지 않으면 적힌 금액이 그대로 빠져요. 약속한 날에 보증금을 못 받으면 대한법률구조공단(132)에 상담하고, 이사 전에 임차권등기명령을 신청할 수 있어요.';
+      r.ifIgnoreDetail = '집이 오래 써서 자연스럽게 낡은 것(도배 색 바램 등)은 세입자가 고쳐 줄 의무가 없어요. 세입자가 망가뜨린 것만 원래대로 해 놓으면 돼요.';
+      r.basis = '민법 제615조·제654조(임차인의 원상회복 의무), 주택임대차보호법 제3조의3(임차권등기명령)';
+      r.contacts = [['대한법률구조공단(무료 법률상담)', '132']];
+    } else if (key === 'general' && subtype === 'rejob_report') {
+      r.label = '재취업활동(구직활동) 내역 입력 안내';
+      const said = (text.match(/(?:미입력|입력하지\s*않|미제출|제출하지\s*않|보고하지\s*않)[^.\n]{0,40}/) || [])[0];
+      r.ifIgnore = said ? `${cleanWhat(said).replace(/[.]$/, '')}. 그러면 그동안의 구직급여가 늦게 나오거나 못 받을 수 있어요.` : '내역을 입력하지 않으면 구직급여(실업급여)가 늦게 나오거나 못 받을 수 있어요.';
+      r.ifIgnoreDetail = '';
+      r.basis = '고용보험법 제44조(실업의 인정), 같은 법 시행규칙(재취업활동 인정)';
+      r.contacts = [['고용노동부 고객상담센터', '1350']];
+    } else if (key === 'checkup' && subtype === 'infant') {
+      r.label = '영유아 건강검진 안내';
+      r.ifIgnore = '검진 기간이 지나면 이번 차수 무료 검진을 받을 수 없어요. 영유아 검진은 아이 월령마다 받을 때가 정해져 있어서, 놓치면 다음 차수를 기다려야 해요.';
+      r.ifIgnoreDetail = '';
+      r.basis = '국민건강보험법 제52조(건강검진), 영유아 건강검진 실시기준';
+    } else if (key === 'admin' && subtype === 'benefit_apply') {
+      const what = benefitName(text);
+      const renew = /갱신/.test(text);
+      r.label = renew ? `${what} 자격 갱신 안내` : `${what} 신청 안내`;
+      const said = (text.match(/(?:기한\s*내\s*)?(?:미신청\s*시|신청하지\s*(?:않으면|아니하면|않을\s*경우)|갱신하지\s*(?:않으면|않을\s*경우))[^.\n]{0,80}/) || [])[0];
+      r.ifIgnore = said ? cleanWhat(said).replace(/[.\s]*$/, '.') : renew ? '기한까지 갱신하지 않으면 지원이 끊길 수 있어요.' : '기한까지 신청하지 않으면 받을 수 없어요.';
+      r.ifIgnoreDetail = '';
+      r.basis = /직불금|직접\s*지불금/.test(text) ? '농업·농촌 공익기능 증진 직접지불제도 운영에 관한 법률' : /보육료|아이\s*행복\s*카드/.test(text) ? '영유아보육법 제34조(무상보육)' : r.basis;
+    } else if (key === 'fine' && c.stage === 'notice' && !/20\s*%|자진\s*납부|자진납부/.test(text)) {
+      // 문서에 20% 감경이 적혀 있지 않으면 '20%'를 말하지 않아요(일반인 A2: 위생점검 통보)
+      const dl = c.deadline && c.deadline.dday >= 0 ? fmtShort(c.deadline.date) + '까지' : '의견 마감일까지';
+      const fix = /시정|증빙/.test(text) && /감경|줄/.test(text);
+      r.ifIgnore = `${dl} 의견을 내지 않으면 과태료가 그대로 정해져요.${fix ? ' 문서에는 위반을 고치고 증빙을 내면 과태료가 줄어들 수 있다고 적혀 있어요.' : ''} 정해진 뒤에도 안 내면 돈이 더 붙어요.`;
+      r.ifIgnoreDetail = '과태료가 정해진 뒤에도 억울하면 통지를 받은 날부터 60일 안에 이의를 낼 수 있어요. 정해진 뒤 안 내면 3%가 더 붙고, 한 달마다 1.2%씩 최대 60개월 동안 더 붙어요.';
+    }
+    if (key === 'fine' && /정기\s*검사/.test(text) && /미이행|미수검|안\s*받/.test(text)) {
+      r.ifIgnore = '검사를 계속 받지 않으면 과태료가 늘어나고, 문서에 적힌 대로 번호판이 영치될 수 있어요. ' + r.ifIgnore;
+      r.basis = '자동차관리법 제43조(자동차 검사), 제84조(과태료)';
+    }
+    return r;
+  }
+  function benefitName(text) {
+    const m = text.match(/보육료\s*바우처|아이\s*행복\s*카드|공익\s*직불금|공익직불금|직불금|직접\s*지불금|아동\s*수당|부모\s*급여|에너지\s*바우처|보육료|바우처/);
+    return m ? m[0].replace(/\s+/g, ' ') : '지원';
+  }
+  function infantInfo(text) {
+    const nm = text.match(/([가-힣]{2,4})\s*\(\s*(만\s*\d+\s*세|\d+\s*개월)\s*\)/) || text.match(/([가-힣]{2,4})\s*(?:아동|어린이|영유아)(?:의|은|는)?\s/);
+    let name = nm ? nm[1] : '';
+    if (/영유아|아동|어린이|검진|대상/.test(name)) name = '';
+    if (name.length === 3) name = name.slice(1);   // 성은 빼고 이름만(서준)
+    const age = nm && nm[2] ? nm[2].replace(/\s+/g, ' ') : ((text.match(/만\s*\d+\s*세/) || [])[0] || '').replace(/\s+/g, ' ');
+    const months = ((text.match(/(\d+\s*[~∼\-]\s*\d+\s*개월)/) || [])[1] || '').replace(/\s+/g, '').replace(/[∼\-]/, '~');
+    const round = ((text.match(/(\d+\s*차)\s*\)?/) || [])[1] || '').replace(/\s+/g, '');
+    return { name, age, months, round };
+  }
+  function special8(c) {
+    const { key, subtype, deadline, amount, text, dates } = c;
+    const lay2 = c.lay2 || {};
+    const t0 = c.t0 || dateOnly(new Date());
+    const day = deadline && deadline.dday >= 0 ? fmtSmart(deadline.date, t0) : '';
+    const amt = amount ? amount.text : '';
+    const phone = (c.phones || []).find(p => !p.mobile);
+    const ask = phone ? `${phone.name || '보낸 곳'}(${phone.number})` : '';
+    if (key === 'notice' && subtype === 'settlement' && lay2.settle) {
+      const s = lay2.settle;
+      const d = x => x ? fmtSmart(x.date, t0) : '';
+      const head = s.sales
+        ? `${s.saleDay ? d(s.saleDay) + ' ' : ''}매출 ${s.sales.text}${s.fee ? `에서 수수료 ${jo(s.fee.text, '을')} 뺀 ${jo(wonText(s.net || s.sales.value), '이')}` : jo('', '이')}${s.pay ? ` ${d(s.pay)}에` : ''} 들어올 예정이에요.`
+        : '정산 금액은 문서에서 찾지 못했어요.';
+      return {
+        summary: `카드 매출 정산 안내예요(가게로 들어올 돈). ${head}${s.cancel ? ` 취소분 ${jo(s.cancel.text, '은')} ${s.cancelDay ? d(s.cancelDay) + ' ' : '다음 '}정산 때 빠져요(상계).` : ''}`,
+        actions: [`${s.pay ? d(s.pay) + '에 ' : ''}${s.sales ? jo(wonText(s.net || s.sales.value), '이') + ' ' : '정산 금액이 '}통장에 들어왔는지 확인하세요.`,
+          s.cancel ? `취소분 ${jo(s.cancel.text, '은')} ${s.cancelDay ? d(s.cancelDay) + ' ' : '다음 '}정산 금액에서 빠져요. 그날 들어오는 돈이 그만큼 적을 수 있어요.` : '',
+          `금액이 이상하면 카드사 가맹점 고객센터${phone ? `(${phone.number})` : ''}에 물어보세요.`,
+          '문자 속 링크로 로그인하지 말고, 카드사 가맹점 앱이나 누리집에서 확인하세요.'].filter(Boolean)
+      };
+    }
+    if (key === 'lease' && subtype === 'deposit_return' && lay2.deposit) {
+      const p = lay2.deposit;
+      const ded = p.ded.map(a => `${itemName(text, a.idx) || '공제'} ${a.text}`).join(', ');
+      return {
+        summary: `퇴실과 보증금 반환 안내예요. ${p.dep ? `보증금 ${p.dep.text}` : '보증금'}${p.dedSum ? `에서 ${ded}(공제)를 빼고 ${p.dep && p.dedSum < p.dep.value ? jo(wonText(p.dep.value - p.dedSum), '을') + ' ' : ''}` : '을 '}돌려준다고 해요.${p.moveOut ? ` 퇴실하는 날은 ${fmtSmart(p.moveOut.date, t0)}이에요.` : ''}${p.delay ? ` 다만 돌려받는 날이 ${p.delay === '조금' ? '' : p.delay + ' '}늦어질 수 있대요.` : ''}`.replace(/\s{2,}/g, ' '),
+        actions: ['보증금을 언제, 어느 계좌로 돌려주는지 날짜를 문자로 받아 두세요. 기록이 남아요.',
+          p.dedSum ? `빼는 돈(${ded})의 근거(수리 내역·견적서·사진)를 달라고 하세요. 오래 써서 자연스럽게 낡은 것은 세입자가 물어 주지 않아도 돼요.` : '빼는 돈(공제)이 있는지, 있으면 근거(내역·사진)를 달라고 하세요.',
+          /영수증|정산/.test(text) ? '퇴실 날 관리비·공과금 정산 영수증을 챙기고, 집 상태를 사진으로 남겨 두세요.' : '퇴실 날 집 상태를 사진으로 남겨 두세요.',
+          '약속한 날에 못 받으면 대한법률구조공단(132)에 상담하세요. 보증금을 받기 전에 주소를 옮겨야 하면 먼저 임차권등기명령을 신청하세요.']
+      };
+    }
+    if (key === 'lease' && !c.increase && lay2.raiseTo) {
+      const r = lay2.raiseTo, by = lay2.replyBy || (day ? day + '까지' : '');
+      return {
+        summary: `집주인이 ${r.from ? r.from + ' ' : ''}${jo(r.what, '를')} ${jo(r.toText, '으로')} 올리겠다는 안내예요. 지금 ${r.what}가 적혀 있지 않아 얼마나 오르는지는 이 글만으로 알 수 없어요.${by ? ` ${by} 답하라고 해요.` : ''}`,
+        actions: [`지금 ${r.what}가 얼마인지 계약서에서 확인하고, 얼마(몇 %) 오르는지 계산해 보세요. 계약을 이어 가면서(갱신) 올리는 거라면 5%까지만 올릴 수 있어요.`,
+          `${by ? by + ' ' : ''}집주인에게 답하세요. 이의가 있으면 문자로 보내면 기록이 남아요.`,
+          '계약이 언제 끝나는지 확인하세요. 계약 기간 중에는 집주인 마음대로 올릴 수 없어요.',
+          '헷갈리면 대한법률구조공단(132)에 무료로 물어보세요.']
+      };
+    }
+    if (key === 'general' && subtype === 'rejob_report') {
+      const online = /고용\s*24|온라인|워크넷|인터넷|모바일/.test(text);
+      const where = online ? '고용24(온라인)에서' : '적힌 방법으로';
+      const limit = /지급[^.\n]{0,10}(?:제한|중지|어렵|안\s*됩)/.test(text);
+      return {
+        summary: `구직급여(실업급여)를 계속 받으려면 재취업활동 내역을 입력(보고)하라는 안내예요.${day ? ` ${day}까지 ${where} 입력하세요.` : ` ${where} 입력하세요.`}${limit ? ' 입력하지 않으면 구직급여 지급이 제한될 수 있어요.' : ''}`,
+        actions: [`${day ? day + '까지 ' : ''}${where} 재취업활동 내역을 입력하세요.`,
+          '입력할 활동(입사 지원·면접·교육 등)의 날짜와 회사·기관 이름을 미리 적어 두세요.',
+          '입력 방법을 모르면 고용센터에 물어보세요. 고용노동부 고객상담센터(1350)에서도 알려 줘요.']
+      };
+    }
+    if (key === 'checkup' && subtype === 'infant') {
+      const k = infantInfo(text);
+      const who = k.name ? `${k.name}${k.age ? `(${k.age})` : ''}의` : k.age ? `아이(${k.age})의` : '아이의';
+      return {
+        summary: `${who} 영유아 건강검진${k.round ? `(${k.round})` : ''} 안내예요.${k.months ? ` 이번 검진은 ${k.months} 아이가 받아요.` : ''}${day ? ` ${day}까지 영유아검진기관에 예약하고 다녀오세요.` : ''}${/무료/.test(text) ? ' 검진비는 무료예요.' : ''}`,
+        actions: [`${day ? day + '까지 ' : ''}가까운 영유아검진기관에 전화로 예약하세요.`,
+          /문진표/.test(text) ? '문진표를 미리 써 가면 빨라요(문서에 적힌 곳에서 쓸 수 있어요).' : '아이 발달에 대해 궁금한 점을 미리 적어 가세요.',
+          '아기수첩(육아수첩)을 챙겨 아이와 함께 가세요.',
+          '궁금하면 국민건강보험공단(1577-1000)에 물어보세요.']
+      };
+    }
+    if (key === 'admin' && subtype === 'benefit_apply') {
+      const what = benefitName(text), renew = /갱신/.test(text);
+      const where0 = (text.match(/(복지로(?:\s*누리집)?(?:\s*(?:또는|이나|나|및)\s*(?:읍·면·동\s*)?(?:주민센터|행정복지센터))?|(?:주소지\s*)?읍·?면\s*(?:사무소|주민센터)|(?:읍·면·동\s*)?(?:주민센터|행정복지센터)|정부24)/) || [])[0];
+      const where = where0 ? where0.replace(/\s*(?:또는|및)\s*/, '이나 ') : '';
+      const bring = (text.match(/([^\n.]{2,40}?)(?:을|를)\s*(?:지참|챙기|가져)/) || [])[1];
+      return {
+        summary: `${renew ? `${what} 지원을 계속 받으려면 ${day ? day + '까지 ' : ''}${where ? where + '에서 ' : ''}자격 갱신 신청을 하라는 안내예요.` : `${jo(what, '을')} 받으려면 ${day ? day + '까지 ' : ''}${where ? where + '에서 ' : ''}신청하라는 안내예요.`} 돌려받는 돈이 아니라, 신청해야 받는 지원이에요.`,
+        actions: [`${day ? day + '까지 ' : ''}${where || '문서에 적힌 곳'}에서 ${renew ? '자격 갱신 ' : ''}신청하세요.`,
+          bring ? `챙길 것: ${bring.replace(/^\s*(?:신청\s*시\s*)?/, '').trim()}.` : '',
+          '신청은 문서에 적힌 창구나 공식 누리집(복지로·정부24)에서만 하세요. 문자 속 링크에 계좌번호를 넣지 마세요.',
+          ask ? `궁금하면 ${ask}에 물어보세요.` : '궁금하면 주민센터나 정부민원안내콜센터(110)에 물어보세요.'].filter(Boolean)
+      };
+    }
+    if (key === 'fine' && lay2.violation && (c.stage === 'notice' || c.stage === 'bill')) {
+      const v = lay2.violation, vp = violationPlain(v, text);
+      const find = l => (c.amounts || []).find(a => a.label === l);
+      const full = find('과태료') || amount;
+      const cut = find('미리 내면 깎인 금액');
+      const insp = /정기\s*검사|종합\s*검사/.test(v + text) && /미이행|미수검|안\s*받|경과/.test(v + text);
+      const health = /건강\s*진단/.test(v);
+      const fix = /시정|증빙/.test(text) && /감경|줄/.test(text);
+      const when = day ? day + '까지' : '';
+      const head = `${vp ? vp + ' ' : ''}과태료${full ? ' ' + jo(full.text, '이') : '가'} ${c.stage === 'notice' ? '매겨질 예정이라는 안내예요.' : '나왔다는 고지서예요.'}${v && !/^'/.test(vp) ? ` (위반 내용: ${v})` : ''}`;
+      const tail = health && fix ? ` ${when ? when + ' ' : ''}건강진단을 받고 증빙(건강진단결과서)을 내면 과태료가 줄어들 수 있어요.` : insp ? ' 지금이라도 정기검사를 받으세요.' : '';
+      const payLine = c.stage === 'notice'
+        ? `${when ? when + ' ' : ''}${cut ? jo(cut.text, '을') + ' 미리 내거나' : full ? `과태료 ${jo(full.text, '을')} 내거나` : '과태료를 내거나'}, 억울하면 의견서를 내세요.`
+        : `${when ? when + ' ' : ''}${full ? `과태료 ${jo(full.text, '을')}` : '과태료를'} 내세요.`;
+      return {
+        summary: `${head}${c.stage === 'notice' && when ? ` ${when} 의견을 낼 수 있어요.` : when ? ` ${when} 내세요.` : ''}${tail}`.replace(/\s{2,}/g, ' '),
+        actions: [health ? `${when ? when + ' ' : ''}종사자 건강진단(보건소·병원)을 받고, 건강진단결과서를 의견서와 함께 내세요.${fix ? ' 과태료가 줄어들 수 있어요(문서에 적힌 대로).' : ''}`
+          : insp ? '지금 바로 가까운 자동차검사소(한국교통안전공단 검사소나 지정 정비업체)에서 정기검사를 받으세요. 늦을수록 과태료가 늘어나요.' : payLine,
+          (health || insp) ? payLine : `위반 내용(${v})이 맞는지 확인하세요.`,
+          (health || insp) ? `위반 내용(${v})과 날짜가 맞는지 확인하세요.` : '억울하면 사진·영수증 같은 증거를 의견서와 함께 내세요.',
+          ask ? `궁금하면 ${ask}에 물어보세요.` : '궁금하면 과태료를 보낸 기관에 물어보세요.']
+      };
+    }
+    return null;
+  }
+
+  /* 빠른 질문(화면의 질문 단추): 문서 종류에 맞는 것만 줘요. 모두 PureoAI.localAsk 가 답할 수 있는 말이에요. */
+  function quickQuestionsFor(r) {
+    const k = r.type.key, st = r.subtype || '';
+    const scamish = (r.scam.level === 'mid' || r.scam.level === 'high') && !r.scam.maybeReal;
+    if (scamish || k === 'smishing') return (r.urls || []).length ? ['이미 눌렀어요', '앱을 깔았어요', '돈을 보냈어요', '가족에게 뭐라고 말해요?'] : ['돈을 보냈어요', '진짜인지 어떻게 확인해요?', '어디에 신고해요?', '가족에게 뭐라고 말해요?'];
+    if (k === 'utility' && st === 'outage_work') return ['언제 끊겨요?', '요금 안 내서 끊는 거예요?', '어디에 물어봐요?'];
+    if (k === 'admin' && st === 'farmland') return ['땅 뺏겨요?', '언제까지 해야 해요?', '농사짓고 있으면요?', '어디에 물어봐요?'];
+    if (k === 'lease' && st === 'deposit_return') return ['언제 돌려받아요?', '공제가 맞아요?', '안 돌려주면 어떻게 해요?', '어디에 물어봐요?'];
+    if (k === 'notice' && st === 'settlement') return ['언제 들어와요?', '얼마 들어와요?', '어디에 물어봐요?'];
+    if (k === 'court' && st === 'payment_order') return ['안 하면 어떻게 돼요?', '이의신청서는 어디에 내요?', '이자는 얼마나 붙어요?', '진짜 보낸 거 맞아요?'];
+    if (k === 'court') return ['안 하면 어떻게 돼요?', '언제까지예요?', '어디에 물어봐요?', '진짜 보낸 거 맞아요?'];
+    if (r.direction === 'pay') return ['못 내면 어떻게 돼요?', '어디에 내요?', '나눠서 낼 수 있어요?', '진짜 보낸 거 맞아요?'];
+    if (r.direction === 'receive') return ['언제까지 신청해요?', '어디서 신청해요?', '안 하면 어떻게 돼요?', '진짜 보낸 거 맞아요?'];
+    if (k === 'medical' && st === 'vaccination') return ['어디서 맞아요?', '언제까지예요?', '돈 내요?', '안 맞으면 어떻게 돼요?'];
+    if (k === 'checkup') return ['어디서 받아요?', '언제까지예요?', '돈 내요?', '안 받으면 어떻게 돼요?'];
+    return ['안 하면 어떻게 돼요?', '언제까지예요?', '어디에 물어보면 돼요?', '진짜 보낸 거 맞아요?'];
+  }
+  /* 가족에게 보낼 글(손녀·아들에게 같이 봐 달라고). 한 번만 묻고, 금액 내역도 함께 써요(일반인 A1·B1). */
+  function shareTextFor(r) {
+    const scamish = (r.scam.level === 'mid' || r.scam.level === 'high') && !r.scam.maybeReal;
+    if (scamish || r.type.key === 'smishing') return `이런 문자를 받았어요. 풀어줌에서는 사기일 수 있다고 해요(${(r.scam.reasons || [])[0] || '수상한 신호가 있어요'}). 링크는 누르지 않았고 돈도 보내지 않았어요. 진짜인지 같이 확인해 줄래?`;
+    const first = String(r.summary || '').split(/(?<=[.!?])\s+/).slice(0, 2).join(' ');
+    const qs = [];
+    const dueKind = r.direction === 'pay' || r.direction === 'reply' || (r.direction === 'receive' && /신청/.test(r.summary || ''));
+    if (r.deadline && r.deadline.dday >= 0 && dueKind && r.deadline.isDeadline !== false) qs.push(`${fmtShortIso(r.deadline.iso)}까지 ${r.direction === 'pay' ? '내야' : '해야'} 하는 게 맞는지`);
+    else if (r.deadline && r.deadline.dday >= 0 && r.direction === 'receive') qs.push(`${fmtShortIso(r.deadline.iso)}에 들어오는 게 맞는지`);
+    if (r.amount) qs.push(r.amountNote ? `금액(${r.amountNote.replace(/\s*실제로 내라는 돈은 원금보다 많아요\.?/, '').replace(/[.]\s*$/, '')})이 맞는지` : `${jo(r.amount.text, '이')} 맞는 금액인지`);
+    if (!qs.length) qs.push('내가 따로 해야 할 일이 있는지');
+    return `이런 안내문을 받았어요. ${first}\n궁금한 것: ${qs.join(', ')}. 같이 봐 줄래?`;
+  }
+  function fmtShortIso(iso) { const [y, m, d] = iso.split('-').map(Number); return fmtShort(new Date(y, m - 1, d)); }
+
+  function post8(result, c) {
+    const { key, subtype, text, amounts } = c;
+    const t0 = c.t0;
+    const lay2 = c.lay2 || {};
+    // 지급명령: 이자(지연손해금) 어림 계산(원금 × 연이율). 시작일이 적혀 있으면 오늘까지 붙은 돈도 어림해요(일반인 B1)
+    if (key === 'court' && subtype === 'payment_order') {
+      const principal = amounts.find(a => a.label === '청구하는 돈');
+      const rate = text.match(/연\s*(\d+(?:\.\d+)?)\s*%/);
+      if (principal && rate) {
+        const pct = +rate[1], perYear = Math.round(principal.value * pct / 100), perDay = Math.round(perYear / 365);
+        const startM = text.match(/(20\d{2})\s*[.\-]\s*(\d{1,2})\s*[.\-]\s*(\d{1,2})\s*\.?\s*(?:부터|이후)/);
+        let sofar = 0, since = '';
+        if (startM) { const sd = new Date(+startM[1], +startM[2] - 1, +startM[3]); const days = daysBetween(t0, sd); if (days > 0) { sofar = Math.round(perYear * days / 365); since = fmtSmart(sd, t0); } }
+        result.interest = { rate: pct, perYear, perDay, perYearText: wonText(perYear), perDayText: wonText(perDay), sofar, sofarText: sofar ? wonText(sofar) : '', since,
+          text: `원금 ${principal.text}에 연 ${pct}%면 1년에 ${perYear.toLocaleString('ko-KR') && wonText(perYear)}, 하루에 약 ${wonText(perDay)}씩 늘어나요.${sofar ? ` ${since}부터 오늘까지 어림하면 약 ${wonText(sofar)}이에요.` : ''} 정확한 돈은 법원이나 채권자에게 확인하세요.` };
+      }
+    }
+    // 여러 할 일이 섞인 학교·모르는 문서: 맨 위 요약과 마감을 날짜별 목록(asks)의 가장 이른 마감에 맞춰요(일반인 A3)
+    const generic = (key === 'school' && !subtype) || (key === 'general' && !subtype) || (key === 'admin' && !subtype);
+    const dated = (result.asks || []).filter(a => a.iso);
+    if (generic && dated.length >= 2 && result.scam.level === 'low') {
+      const future = dated.filter(a => a.dday >= 0);
+      const first = future.find(a => a.kind === 'deadline') || future[0] || dated[0];
+      if (first && first.kind === 'deadline' && first.dday >= 0) {
+        const [y, m, d] = first.iso.split('-').map(Number);
+        const dd = new Date(y, m - 1, d);
+        const label = /동의서|신청서|회신|답장|서류|제출|내기/.test(first.what) ? '서류 내기 마감' : /출금|빠져|입금|납부|잔액/.test(first.what) ? '돈 내기 마감' : /신청|접수/.test(first.what) ? '신청 마감' : '가장 먼저 챙길 날';
+        result.deadline = { iso: first.iso, text: fmtDate(dd), dday: first.dday, ddayText: ddayText(first.dday), ddayWords: ddayWords(first.dday), urgency: urgency(first.dday), label, note: '날짜별 할 일 가운데 가장 먼저예요', time: '' };
+      }
+      if (key === 'school') {
+        const lines = text.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 3);
+        const titleLine = lines.find(l => /안내|알림|통신/.test(l) && !/^[^\n]{0,20}(?:가정\s*통신문|알림장)\s*(?:\([^)]*\))?$/.test(l.replace(/^[○◯OＯ]+\s*/, '')) && !/^\[?[^\]]*(?:학교|어린이집|유치원)\]?\s*$/.test(l));
+        const title = titleLine ? cleanWhat(titleLine.replace(/^\[[^\]]*\]\s*/, '').replace(/^[○◯OＯ]+\S*\s*/, m => /학교|초등|중학|고등|어린이집|유치원/.test(m) ? '' : m).replace(/\s*\(\s*\d{4}\s*-\s*\d+\s*호\s*\)\s*/, ' ')).replace(/\s*(?:안내|알림|안내문)\s*$/, '') : '';
+        const money = result.amount ? (result.asks || []).find(a => /출금|빠져|스쿨\s*뱅킹|납부|입금|잔액/.test(a.what)) : null;
+        const amtName = (text.match(/급식비|참가비|체험학습비|교재비|수련회비|현장\s*학습비|원비|회비/) || ['돈'])[0];
+        const moneyLine = money ? ` ${amtName} ${result.amount.text}: ${money.dateText.replace(/까지$/, '')}${/빠져|출금/.test(money.what) ? '에 통장에서 빠져나가요' : '까지 통장(스쿨뱅킹) 잔액을 확인하세요'}.` : result.amount ? ` ${amtName}: ${result.amount.text}.` : '';
+        result.summary = `${title ? jo(title, '이에요').replace(/이에요$|예요$/, m => m) + ' 안내문이에요.' : '학교에서 보낸 안내문이에요.'}`.replace(/(이에요|예요) 안내문이에요\.$/, ' 안내문이에요.')
+          + ` 날짜가 다른 할 일이 ${dated.length}가지 있어요. 가장 먼저 챙길 것: ${first.dateText}, ${first.what.replace(/[.\s]+$/, '')}.${moneyLine}`;
+        result.summary = result.summary.replace(/^\s+/, '');
+      } else if (first) {
+        result.summary = result.summary.replace(/가장 먼저 챙길 것: [^.]*\./, `가장 먼저 챙길 것: ${first.dateText}, ${first.what.replace(/[.\s]+$/, '')}.`);
+      }
+    }
+    // 글머리 기호(- 특별활동비)가 요약·내역에 남지 않게(일반인 B2)
+    const unbullet = v => typeof v === 'string' ? v.replace(/(^|[(\s·,])[-–•*]\s+(?=[가-힣])/g, '$1') : v;
+    result.summary = unbullet(result.summary);
+    result.amountBreakdown = (result.amountBreakdown || []).map(b => Object.assign({}, b, { label: unbullet(b.label) }));
+    if (result.amountNote) result.amountNote = unbullet(result.amountNote);
+    // 맞지 않는 주의 문구 걷어 내기(일반인 A5·B2·B5)
+    const hasLink = (c.urls || []).length > 0;
+    if (key === 'general' && (subtype === 'jobseeker_pay' || subtype === 'rejob_report') && !hasLink && /문자 링크로 계좌/.test(result.caution || '')) result.caution = null;
+    if ((key === 'admin' && subtype === 'benefit_apply') || (key === 'notice' && subtype === 'settlement')) {
+      if (/돌려받는 돈/.test(result.caution || '')) result.caution = null;
+      if (result.scam.advice && /돌려받는 돈/.test(result.scam.advice)) result.scam.advice = key === 'notice' ? '사기 신호는 찾지 못했어요. 문자 속 링크 말고 카드사 가맹점 앱이나 대표번호로 확인하세요.' : '사기 신호는 찾지 못했어요. 신청은 문서에 적힌 창구나 공식 누리집(복지로·정부24)에서만 하세요.';
+      if (hasLink) result.caution = '신청은 문서에 적힌 창구나 공식 누리집에서만 하세요. 문자 속 링크에 계좌번호를 넣지 마세요.';
+    }
+    if (key === 'lease' && subtype === 'deposit_return') result.caution = '빼는 돈(공제)은 근거를 받아 본 뒤에 동의하세요. 보증금을 다 받기 전에는 주소(전입신고)를 옮기지 않는 게 안전해요.';
+    if (key === 'utility' && subtype === 'outage_work' && /내세요|금액/.test(result.caution || '')) result.caution = null;
+    if (result.scam.advice && /돌려받는 돈/.test(result.scam.advice) && key === 'lease') result.scam.advice = LOW_ADVICE.lease;
+    // 과태료: '가장 먼저 할 일'은 얼마·언제까지(일반인 A2). 위반 날짜 확인은 둘째 줄로.
+    if (key === 'fine' && !lay2.violation && result.deadline && result.amount && ['fine'].includes(subtype) && /위반한 날짜|위반 내용이 맞는지/.test(result.actions[0] || '')) {
+      const i = result.actions.findIndex(a => /\d+월 \d+일/.test(a) && /원/.test(a) && /내세요/.test(a));
+      if (i > 0) { const [a] = result.actions.splice(i, 1); result.actions.unshift(a.replace(/^맞다면\s*/, '')); result.actions[1] = result.actions[1].replace(/먼저 확인하세요/, '확인한 뒤 내세요'); }
+    }
+    // 정산·퇴실 안내의 낱말 풀이에서 무관한 말(묵시적 갱신 등)을 빼요
+    if (key === 'lease' && subtype === 'deposit_return') result.terms = result.terms.filter(t => !/묵시적|갱신/.test(t.word));
+    // 달력: 사기 의심 문서에는 달력 넣기를 권하지 않아요(일반인 B3)
+    const scamish = (result.scam.level === 'mid' || result.scam.level === 'high') && !result.scam.maybeReal;
+    result.calendarOk = !!result.deadline && !scamish && key !== 'smishing';
+    result.quickQuestions = quickQuestionsFor(result);
+    // 모든 문장의 조사 바로잡기(안전망)
+    const fx = fixJosaText;
+    result.summary = fx(result.summary); result.ifIgnore = fx(result.ifIgnore); result.ifIgnoreDetail = fx(result.ifIgnoreDetail); result.caution = fx(result.caution);
+    result.actions = (result.actions || []).map(fx);
+    result.warnings = (result.warnings || []).map(fx);
+    result.asks = (result.asks || []).map(a => Object.assign({}, a, { what: fx(a.what), text: fx(a.text) }));
+    if (result.scam.advice) result.scam.advice = fx(result.scam.advice);
+    result.shareText = shareTextFor(result);
     return result;
   }
 
@@ -2395,18 +2848,23 @@
       const ev = EVENT && (dates.find(d => d.dday >= 0 && d.label === EVENT) || dates.find(d => d.dday >= 0 && !['보낸 날', '받은 날', '위반한 날', '바뀌는 날', '돈 들어오는 날', '번호판을 떼어 간 날'].includes(d.label)));
       if (ev) deadline = { date: ev.date, dday: ev.dday, label: EVENT, time: ev.time || '' };
     }
-    const amount = pickAmount(amounts, direction);
+    let amount = pickAmount(amounts, direction);
+    // 8차(일반인 2차): 새 세부 종류의 마감·금액(정산 입금일·보증금 반환·재취업활동 입력·농지 1년 등)
+    const lay2 = pre8({ key, subtype, direction, stage, text, dates, amounts, amount, deadline, t0 });
+    if (lay2.deadline !== undefined) deadline = lay2.deadline;
+    if (lay2.amount !== undefined) amount = lay2.amount;
+    if (lay2.relativeDeadline) relativeDeadline = lay2.relativeDeadline;
     const terms = findTerms(text);
     const diff = difficulty(text, terms);
     const plainSentences = key === 'smishing' ? [] : extractActions(text);
     const T = TYPES[key];
-    const R = refine7(key, subtype, text, refine(key, subtype, text, T, { direction, stage, deadline }), { direction, stage, deadline, amounts });
+    const R = refine8(key, subtype, text, refine7(key, subtype, text, refine(key, subtype, text, T, { direction, stage, deadline }), { direction, stage, deadline, amounts }), { direction, stage, deadline, amounts, lay2, t0 });
     const leaseWarning = key === 'lease' ? (warnings.find(w => /2개월|계약 기간이 남았으면/.test(w)) || '') : '';
     const accounts = extractAccounts(text);
     const breakdown = amountBreakdown(amounts, amount, text);
     const asks = key === 'smishing' || key === 'notice' ? [] : extractAsks(text, today);
     const ocrDoubts = ocrDoubtsOf(rawText, !!opts.ocr);
-    const ctx = { key, subtype, direction, stage, deadline, amount, amounts, dates, scam, text, leaseInfo, relativeDeadline, T, R, increase, leaseWarning, urls, phones, t0, accounts, breakdown, asks, ocrDoubts, opts };
+    const ctx = { key, subtype, direction, stage, deadline, amount, amounts, dates, scam, text, leaseInfo, relativeDeadline, T, R, increase, leaseWarning, urls, phones, t0, accounts, breakdown, asks, ocrDoubts, opts, lay2 };
     const actions = personalActions(ctx);
     let summary = makeSummary(ctx, sender);
     if (deadline && deadline.dday < 0 && key !== 'smishing' && key !== 'notice') summary += ` 마감일(${deadline.date.getMonth() + 1}월 ${deadline.date.getDate()}일)이 이미 지났어요. 보낸 곳에 바로 확인하세요.`;
@@ -2501,6 +2959,7 @@
     result.ifIgnore = firstHome(result.ifIgnore);
     result.ifIgnoreDetail = firstHome(result.ifIgnoreDetail);
     post7(result, ctx);
+    post8(result, ctx);
     result.faq = localFaq(result);
     result.localTranslations = localTranslations(result);
     return result;
@@ -2608,12 +3067,12 @@
       const pay = dates.find(d => d.label === '돈 들어오는 날');
       // 7차(일반인 A5): 온라인(고용24) 신청 문자에 '고용센터에 가서'라고 하지 않아요
       const online = /온라인|고용\s*24|워크넷|인터넷|모바일|누리집/.test(text), visit = /방문|출석|고용\s*센터에\s*(?:가|오|나와)/.test(text);
-      const how = online && visit ? '고용센터에 가거나 고용24(온라인)에서' : online ? '고용24(온라인)에서' : '고용센터에 가서';
+      const how = online && visit ? '고용센터에 가거나 고용24(온라인)에서' : online ? '고용24(온라인)에서' : visit ? '고용센터에 가서' : '';
       const until = deadline && deadline.isDeadline && !EVENT_LABELS.includes(deadline.label);
       const act = (text.match(/(재취업\s*활동|구직\s*활동)\s*(\d+)\s*회/) || []);
       return {
-        summary: `구직급여(실업급여)${amt ? ' ' + amt : ''}${pay ? (pay.dday >= 0 ? '이 ' + fmtShort(pay.date) + '에 들어온다는' : '이 들어왔다는') : '를 받는'} 안내예요. ${day ? day + (until ? '까지' : '에') : '정해진 실업인정일에'} ${how} 실업인정을 받아야 다음 급여가 나와요.`,
-        actions: [act[0] ? `${day ? day + (until ? '까지' : ' 전까지') : '실업인정일 전까지'} ${act[1].replace(/\s+/g, '')}을 ${act[2]}번 이상 하세요.` : '', `${day ? day + (until ? '까지' : '에') : '실업인정일에'} ${how} 실업인정을 신청하세요.`, '그동안 한 구직활동과 일한 날·번 돈을 사실대로 알리세요.', '그날 못 하면 미리 고용센터에 연락해 날짜를 바꾸세요.', '궁금하면 고용노동부 고객상담센터(1350)에 물어보세요.'].filter(Boolean).slice(0, 4)
+        summary: `구직급여(실업급여)${amt ? ' ' + amt : ''}${pay ? (pay.dday >= 0 ? '이 ' + fmtShort(pay.date) + '에 들어온다는' : '이 들어왔다는') : '를 받는'} 안내예요. ${day ? day + (until ? '까지' : '에') : '정해진 실업인정일에'} ${how ? how + ' ' : ''}실업인정을 받아야 다음 급여가 나와요.`,
+        actions: [act[0] ? `${day ? day + (until ? '까지' : ' 전까지') : '실업인정일 전까지'} ${act[1].replace(/\s+/g, '')}을 ${act[2]}번 이상 하세요.` : '', `${day ? day + (until ? '까지' : '에') : '실업인정일에'} ${how ? how + ' ' : ''}실업인정을 신청하세요.`, '그동안 한 구직활동과 일한 날·번 돈을 사실대로 알리세요.', '그날 못 하면 미리 고용센터에 연락해 날짜를 바꾸세요.', '궁금하면 고용노동부 고객상담센터(1350)에 물어보세요.'].filter(Boolean).slice(0, 4)
       };
     }
     if (key === 'tax' && subtype === 'plate_seized') return {
@@ -2638,7 +3097,7 @@
     return null;
   }
   function makeSummary(c, sender) {
-    const sp = special7(c) || special6(c);
+    const sp = special8(c) || special7(c) || special6(c);
     if (sp) return sp.summary;
     const { key, subtype, direction, stage, deadline, amount, amounts, scam, relativeDeadline, text } = c;
     const when = deadline && deadline.dday >= 0 && !EVENT_LABELS.includes(deadline.label) ? fmtShort(deadline.date) + '까지' : '';
@@ -2728,7 +3187,7 @@
     if (key === 'general' && subtype === 'certified_mail') return `상대가 우체국을 통해 보낸 내용증명이에요. 무엇을 요구하는지${when ? `, ${when}라는 기한이 맞는지` : ''} 확인하세요.`;
     if (key === 'general' && subtype === 'insurance_lapse') return `보험료가 밀려 보험 계약이 끝날 수 있다는 안내예요.${when ? ' ' + when + (amt ? ' ' + obj(amt) : '') + ' 내면 계약을 지킬 수 있어요.' : ''}`;
     if (key === 'medical' && subtype === 'bill') return `병원비(진료비)${amt ? ' ' + obj(amt) : '를'} 내라는 청구서예요.${when ? ' ' + when + ' 내세요.' : ''}`;
-    if (key === 'utility' && subtype === 'cutoff') return `요금이 밀려 ${/전기|한전|한국전력/.test(text) ? '전기' : /가스/.test(text) ? '가스' : /수도|단수/.test(text) ? '수도' : '공급'}를 끊겠다는 예고예요.${when ? ' ' + when + ' 내거나 나눠 낼 수 있는지 물어보세요.' : ' 끊기기 전에 내거나 나눠 낼 수 있는지 물어보세요.'}`;
+    if (key === 'utility' && subtype === 'cutoff') { const what = /전기|한전|한국전력/.test(text) ? '전기' : /가스/.test(text) ? '가스' : /수도|단수/.test(text) ? '수도' : '공급'; return `요금이 밀려 ${jo(what, '를')} 끊겠다는 예고예요.${when ? ' ' + when + ' 내거나 나눠 낼 수 있는지 물어보세요.' : ' 끊기기 전에 내거나 나눠 낼 수 있는지 물어보세요.'}`; }
     if (key === 'tax' && subtype === 'report' && direction !== 'receive') {
       const what = (text.match(/양도소득세|종합소득세|부가가치세|상속세|증여세|지방소득세|취득세/) || ['세금'])[0];
       return `${what} 신고 안내예요. 신고할 게 있으면 ${when || '기한 안에'} 신고하고 내세요.`;
@@ -2787,7 +3246,7 @@
   }
 
   function personalActions(c) {
-    const sp = c.key !== 'smishing' && (special7(c) || special6(c));
+    const sp = c.key !== 'smishing' && (special8(c) || special7(c) || special6(c));
     if (sp) return sp.actions;
     const { key, subtype, direction, stage, deadline, amount, amounts, dates, text, leaseInfo, relativeDeadline, T, scam } = c;
     const when = deadline && deadline.dday >= 0 && !EVENT_LABELS.includes(deadline.label) ? fmtShort(deadline.date) + '까지' : '';
@@ -3264,11 +3723,17 @@
       const enAmt = amt ? `KRW ${amt.toLocaleString('en-US')}` : '';
       const viAmt = amt ? `${amt.toLocaleString('de-DE')} won` : '';
       const zhAmt = amt ? `${amt.toLocaleString('en-US')}韩元` : '';
-      const special = r.direction === 'receive' && trAction(r, { enDate, viDate, zhDate, enAmt, viAmt, zhAmt });
+      const special = (r.direction === 'receive' || r.direction === 'info') && trAction(r, { enDate, viDate, zhDate, enAmt, viAmt, zhAmt });
       if (special) { en.push(special[0]); vi.push(special[1]); zh.push(special[2]); }
       else if (r.direction === 'receive') { en.push('This is a notice about money or support you can receive.'); vi.push('Đây là thông báo về khoản tiền hoặc hỗ trợ bạn có thể nhận.'); zh.push('这是关于您可以领取的款项或补助的通知。'); }
       else { en.push(`This is a ${names[0]}.`); vi.push(`Đây là ${names[1]}.`); zh.push(`这是${names[2]}。`); }
-      if (r.stage === 'notice' && r.type.key === 'fine') {
+      const multi = trAsks(r);
+      if (multi) {
+        en.push(`There are ${multi[0].filter(x => /^By /.test(x)).length > 1 ? 'several things to do by different dates' : 'several dates in this notice'}.`);
+        vi.push('Giấy này có nhiều việc với các ngày khác nhau.');
+        zh.push('这份通知里有几件不同日期的事。');
+        en.push(...multi[0]); vi.push(...multi[1]); zh.push(...multi[2]);
+      } else if (r.stage === 'notice' && r.type.key === 'fine') {
         en.push(`If you pay early${enDate ? ' by ' + enDate : ''}, you pay a reduced amount${enAmt ? ' (' + enAmt + ')' : ''}. You can also send your opinion if you disagree.`);
         vi.push(`Nếu nộp sớm${viDate ? ' trước hạn ' + viDate : ''}, bạn được giảm tiền${viAmt ? ' (' + viAmt + ')' : ''}. Nếu không đồng ý, bạn có thể gửi ý kiến.`);
         zh.push(`如果${zhDate ? '在' + zhDate + '之前' : ''}提前缴纳，可以减免${zhAmt ? '（' + zhAmt + '）' : ''}。如有异议，也可以提交意见。`);
@@ -3276,6 +3741,11 @@
         en.push(`Please pay${enAmt ? ' ' + enAmt : ''}${enDate ? ' by ' + enDate : ''}.`);
         vi.push(`Hãy nộp${viAmt ? ' ' + viAmt : ''}${viDate ? ' trước hạn ' + viDate : ''}.`);
         zh.push(`请${zhDate ? '在' + zhDate + '之前' : ''}缴纳${zhAmt ? zhAmt : '款项'}。`);
+      } else if (r.direction === 'receive' && !special && !/돌려받|환급|돌려준/.test(String(r.summary || ''))) {
+        // 8차(일반인 B5): 직불금·바우처는 '돌려받는 돈'이 아니에요. 신청해야 받는 지원이에요
+        en.push(`You receive this support only if you apply${enDate ? '. Apply by ' + enDate : ''}${enAmt ? ' (' + enAmt + ')' : ''}.`);
+        vi.push(`Bạn chỉ nhận được hỗ trợ này nếu đăng ký${viDate ? '. Hãy đăng ký trước hạn ' + viDate : ''}${viAmt ? ' (' + viAmt + ')' : ''}.`);
+        zh.push(`只有申请才能领取这项补助${zhDate ? '。请在' + zhDate + '之前申请' : ''}${zhAmt ? '（' + zhAmt + '）' : ''}。`);
       } else if (r.direction === 'receive' && !special) {
         en.push(`You may get money back${enAmt ? ' (' + enAmt + ')' : ''}. Apply${enDate ? ' by ' + enDate : ''} through the official website or office.`);
         vi.push(`Bạn có thể nhận lại tiền${viAmt ? ' (' + viAmt + ')' : ''}. Hãy đăng ký${viDate ? ' trước hạn ' + viDate : ''} qua trang web chính thức hoặc tại cơ quan.`);
@@ -3290,6 +3760,9 @@
           zh.push(`请看清需要做的事${zhDate ? '，并在' + zhDate + '之前办理' : '并办理'}。`);
         }
       }
+      const ign = r.direction !== 'receive' || /신청/.test(r.summary || '') ? trIfIgnore(r) : null;
+      const saidAlready = /(?:, or |If you do not|If you disagree)[^.]*\./.test(en.join(' ')) || ['checkup', 'medical', 'school'].includes(r.type && r.type.key);
+      if (ign && !multi && !saidAlready) { en.push(ign[0]); vi.push(ign[1]); zh.push(ign[2]); }
       if (r.relativeDeadline && !dl && r.relativeDeadline.days) {
         const n = r.relativeDeadline.days;
         en.push(`The deadline is ${n} days from the day you received this document.`);
@@ -3312,6 +3785,72 @@
       return { en: en.join(' '), vi: vi.join(' '), zh: zh.join('') };
     } catch (_) { return {}; }
   }
+  /* 8차(일반인 A3): 날짜가 다른 할 일이 여럿이면 번역에도 하나씩 옮겨요. 낱말 사전에 있는 것만 옮기고, 모르는 할 일은 '한국어 안내문의 항목'이라고만 써요. */
+  const MONTH_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const BRING_WORDS = { '도시락': ['packed lunch', 'cơm hộp', '便当'], '물': ['water', 'nước uống', '水'], '편한 운동화': ['comfortable sneakers', 'giày thể thao thoải mái', '舒适的运动鞋'], '운동화': ['sneakers', 'giày thể thao', '运动鞋'], '돗자리': ['picnic mat', 'tấm trải', '野餐垫'], '모자': ['hat', 'mũ', '帽子'], '우산': ['umbrella', 'ô', '雨伞'], '간식': ['snacks', 'đồ ăn nhẹ', '零食'], '필기도구': ['pencils and pens', 'bút viết', '文具'], '실내화': ['indoor shoes', 'dép đi trong nhà', '室内鞋'], '마스크': ['face mask', 'khẩu trang', '口罩'], '신분증': ['ID card', 'giấy tờ tùy thân', '身份证'] };
+  function trAskWhat(what, r) {
+    const w = String(what || '');
+    const am = w.match(/(\d{1,3}(?:,\d{3})+|\d+)\s*원/);
+    const v = am ? +am[1].replace(/,/g, '') : 0;
+    const A = v ? [` (KRW ${v.toLocaleString('en-US')})`, ` (${v.toLocaleString('de-DE')} won)`, `（${v.toLocaleString('en-US')}韩元）`] : ['', '', ''];
+    const place = (w.match(/\(([^)]{2,20})\)/) || [])[1];
+    const P = place ? [` (${place})`, ` (${place})`, `（${place}）`] : ['', '', ''];
+    if (/동의서/.test(w)) return ['return the signed consent form', 'nộp lại giấy đồng ý đã ký', '交回签好的同意书'];
+    if (/상담\s*신청서/.test(w)) return ['if you want a parent-teacher meeting, give the meeting request form to the homeroom teacher', 'nếu muốn gặp giáo viên, hãy nộp đơn đăng ký tư vấn cho giáo viên chủ nhiệm', '如需家长咨询，请把咨询申请表交给班主任'];
+    if (/(?:참가비|체험\s*학습비|급식비|수업료|교육비|회비)/.test(w) && /스쿨\s*뱅킹|빠져|출금|자동/.test(w)) return [`the fee${A[0]} will be taken automatically from your School Banking account, so keep enough money in it`, `phí${A[1]} sẽ được tự động trừ từ tài khoản School Banking, hãy để đủ tiền trong tài khoản`, `费用${A[2]}将从学校银行（School Banking）账户自动扣款，请确保余额充足`];
+    if (/잔액/.test(w)) return ['check that your School Banking account has enough money', 'kiểm tra tài khoản School Banking có đủ tiền', '确认学校银行（School Banking）账户余额充足'];
+    if (/상담\s*주간/.test(w)) return ['parent-teacher meeting week', 'tuần tư vấn phụ huynh', '家长咨询周'];
+    if (/현장\s*체험\s*학습|체험\s*학습|소풍|견학/.test(w)) return [`field trip${P[0]}`, `chuyến tham quan học tập${P[1]}`, `校外体验学习${P[2]}`];
+    if (/단축\s*수업/.test(w)) return ['shorter school days (students go home early)', 'học rút ngắn (học sinh về sớm)', '缩短上课时间（学生提前放学）'];
+    if (/방학/.test(w)) return ['school vacation', 'kỳ nghỉ', '放假'];
+    if (/입금|송금|이체|내기|내세요|납부/.test(w)) return [`pay${A[0]}`, `nộp tiền${A[1]}`, `缴纳${A[2] || '费用'}`];
+    if (/신청서|신청/.test(w)) return ['submit the application', 'nộp đơn đăng ký', '提交申请'];
+    return null;
+  }
+  function trAsks(r) {
+    const asks = (r.asks || []).filter(a => a && a.iso && (a.kind === 'deadline' || a.kind === 'event'));
+    if (asks.length < 2) return null;
+    const en = [], vi = [], zh = [];
+    for (const a of asks.slice(0, 5)) {
+      const t = trAskWhat(a.what, r);
+      const [, m, d] = a.iso.split('-').map(Number);
+      const range = String(a.dateText).match(/~\s*(\d{1,2})월\s*(\d{1,2})일/);
+      const rEn = range ? `${MONTH_EN[m - 1]} ${d}–${+range[2] !== m ? MONTH_EN[+range[1] - 1] + ' ' : ''}${+range[2]}` : `${MONTH_EN[m - 1]} ${d}`;
+      const rVi = range ? `${d}/${m} đến ${+range[2]}/${+range[1]}` : `${d}/${m}`;
+      const rZh = range ? `${m}月${d}日至${+range[1]}月${+range[2]}日` : `${m}月${d}日`;
+      const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+      if (a.kind === 'deadline') {
+        if (t) { en.push(`By ${rEn}: ${t[0]}.`); vi.push(`Trước ngày ${rVi}: ${t[1]}.`); zh.push(`${rZh}前：${t[2]}。`); }
+        else { en.push(`By ${rEn}: there is something to do (see this item in the Korean notice).`); vi.push(`Trước ngày ${rVi}: có việc cần làm (xem mục này trong giấy tiếng Hàn).`); zh.push(`${rZh}前：有需要办理的事（请看韩文通知中的这一项）。`); }
+      } else if (t) { en.push(`${range ? '' : 'On '}${rEn}: ${t[0]}.`.replace(/^(\w)/, c => c.toUpperCase())); vi.push(`Ngày ${rVi}: ${t[1]}.`); zh.push(`${rZh}：${t[2]}。`); }
+      else { en.push(`${cap(range ? rEn : 'On ' + rEn)}: an event (see this item in the Korean notice).`); vi.push(`Ngày ${rVi}: có sự kiện (xem mục này trong giấy tiếng Hàn).`); zh.push(`${rZh}：有安排（请看韩文通知中的这一项）。`); }
+    }
+    const bring = (r.asks || []).find(a => a && a.kind === 'bring');
+    if (bring) {
+      const items = String(bring.what).split(/\s*[,·、]\s*/).map(x => x.trim()).filter(Boolean);
+      const tr3 = items.map(x => BRING_WORDS[x] || [x, x, x]);
+      en.push(`Bring: ${tr3.map(t => t[0]).join(', ')}.`); vi.push(`Mang theo: ${tr3.map(t => t[1]).join(', ')}.`); zh.push(`需要带：${tr3.map(t => t[2]).join('、')}。`);
+    }
+    return [en, vi, zh];
+  }
+  /* 안 하면 생기는 일: 분석기의 '안 하면' 글에 있는 것만 옮겨요(없는 결과를 지어내지 않아요). */
+  function trIfIgnore(r) {
+    const t = String(r.ifIgnore || '') + ' ' + String(r.ifIgnoreDetail || '');
+    if (!t.trim()) return null;
+    const parts = [];
+    const add = (re, e, v, z) => { if (re.test(t)) parts.push([e, v, z]); };
+    add(/가산금|가산세|연체료|더\s*붙|늘어|지연\s*손해금/, 'extra charges may be added', 'có thể bị tính thêm tiền', '可能会加收费用');
+    add(/압류|공매|경매|강제\s*집행/, 'your property or money may be seized', 'tài sản hoặc tiền của bạn có thể bị tịch thu', '您的财产或存款可能会被扣押');
+    add(/영치|번호판/, 'your license plate may be taken', 'biển số xe có thể bị thu giữ', '车牌可能会被摘走');
+    add(/끊|단전|단수|정지|중단/, 'the service may be stopped', 'dịch vụ có thể bị ngừng', '服务可能会被停止');
+    add(/과태료/, 'you may get a fine', 'bạn có thể bị phạt tiền', '可能会被罚款');
+    add(/못\s*받|받을\s*수\s*없|지급[^.]*(?:제한|중지)|안\s*나와|끊겨/, 'you may not receive the money or support', 'bạn có thể không nhận được tiền hoặc hỗ trợ', '您可能领不到款项或补助');
+    add(/판결과\s*같은|확정|그대로\s*굳/, 'the court decision becomes final and can be enforced', 'quyết định của tòa án sẽ có hiệu lực và có thể bị cưỡng chế', '法院决定将确定并可被强制执行');
+    add(/이행\s*강제금|처분\s*명령/, 'you may be ordered to sell and charged a penalty', 'bạn có thể bị ra lệnh bán và bị phạt', '可能会被命令处分并被征收履行强制金');
+    if (!parts.length) return null;
+    const p = parts.slice(0, 3);
+    return [`If you do nothing, ${p.map(x => x[0]).join(', and ')}.`, `Nếu không làm gì, ${p.map(x => x[1]).join(', và ')}.`, `如果不处理，${p.map(x => x[2]).join('，')}。`];
+  }
   /* 번역 틀의 '가장 먼저 할 일'(문서 종류·세부 종류별). 날짜·금액은 분석기 값만 넣어요. */
   function trAction(r, f) {
     const k = r.type && r.type.key, st = r.subtype || '';
@@ -3320,6 +3859,24 @@
     const tm = dl && dl.time ? dl.time : '';
     const by = (e, v, z) => [e ? ` by ${e}` : '', v ? ` trước hạn ${v}` : '', z ? `在${z}之前` : ''];
     const [eBy, vBy, zBy] = by(enDate, viDate, zhDate);
+    // 8차(일반인 평가단 2차): 새 세부 종류도 구조(무엇·언제·얼마)대로 옮겨요
+    const sm = String(r.summary || '');
+    if (k === 'notice' && st === 'settlement') return [`This is a card sales settlement notice for your shop: ${enAmt || 'the settled amount'} (sales minus card fees) will be paid into your account${enDate ? ' on ' + enDate : ''}. Cancelled sales are taken out of a later payment, so that day's deposit may be smaller.`, `Đây là thông báo quyết toán doanh thu thẻ của cửa hàng: ${viAmt || 'số tiền quyết toán'} (doanh thu trừ phí thẻ) sẽ được chuyển vào tài khoản${viDate ? ' vào ' + viDate : ''}. Các giao dịch bị hủy sẽ bị trừ vào lần thanh toán sau, nên số tiền hôm đó có thể ít hơn.`, `这是店铺的刷卡销售结算通知：${zhAmt || '结算金额'}（销售额减去手续费）将${zhDate ? '于' + zhDate : ''}存入您的账户。取消的交易会从之后的结算中扣除，所以那天到账的钱可能会少一些。`];
+    if (k === 'lease' && st === 'deposit_return') return [`Your landlord says they will return your deposit: ${enAmt || 'the amount in the notice'} after deductions${enDate ? ', on ' + enDate : ''}. Ask for proof (repair bills, photos) for any money taken out, and get the return date in writing.`, `Chủ nhà nói sẽ trả lại tiền đặt cọc: ${viAmt || 'số tiền trong giấy'} sau khi trừ các khoản${viDate ? ', vào ' + viDate : ''}. Hãy yêu cầu bằng chứng (hóa đơn sửa chữa, ảnh) cho khoản bị trừ và xin ngày trả tiền bằng văn bản.`, `房东说会退还押金：扣除费用后${zhAmt || '通知上的金额'}${zhDate ? '，于' + zhDate : ''}。对扣除的部分，请要求提供依据（维修单据、照片），并让房东用文字写明退还日期。`];
+    if (k === 'general' && st === 'rejob_report') {
+      const on = /고용24/.test(sm) ? [' on Work24', ' trên Work24', '在Work24上'] : ['', '', ''];
+      return [`Your job-search activity report was not received. Enter your job-search activities${on[0]}${eBy}, or your unemployment benefit may be limited.`, `Báo cáo hoạt động tìm việc của bạn chưa được tiếp nhận. Hãy nhập hoạt động tìm việc${on[1]}${vBy}, nếu không trợ cấp thất nghiệp có thể bị hạn chế.`, `您的求职活动报告没有被受理。请${zBy}${on[2]}输入求职活动记录，否则失业补助可能会受到限制。`];
+    }
+    if (k === 'utility' && st === 'outage_work') {
+      const water = /물|단수/.test(sm);
+      const tr = (sm.match(/(\d{1,2}:\d{2})\s*~\s*(\d{1,2}:\d{2})/) || []);
+      const tEn = tr[0] ? ` from ${tr[1]} to ${tr[2]}` : '', tZh = tr[0] ? `${tr[1]}至${tr[2]}` : '';
+      return water
+        ? [`Because of construction work, there will be no tap water${enDate ? ' on ' + enDate : ''}${tEn}. This is not because of unpaid bills, and you do not need to pay anything. Store drinking and washing water in advance.`, `Do thi công, nước máy sẽ bị cắt${viDate ? ' vào ' + viDate : ''}${tEn ? ' từ ' + tr[1] + ' đến ' + tr[2] : ''}. Không phải do chưa trả tiền, và bạn không phải trả gì. Hãy trữ sẵn nước uống và nước sinh hoạt.`, `因施工，${zhDate ? zhDate : ''}${tZh}将停水。这不是因为欠费，也不需要缴纳任何费用。请提前储存饮用水和生活用水。`]
+        : [`Because of construction work, the power or gas will be cut for a while${enDate ? ' on ' + enDate : ''}${tEn}. This is not because of unpaid bills.`, `Do thi công, điện hoặc gas sẽ bị cắt một thời gian${viDate ? ' vào ' + viDate : ''}${tEn ? ' từ ' + tr[1] + ' đến ' + tr[2] : ''}. Không phải do chưa trả tiền.`, `因施工，${zhDate ? zhDate : ''}${tZh}将暂时停电或停气。这不是因为欠费。`];
+    }
+    if (k === 'admin' && st === 'benefit_apply' && /갱신/.test(sm)) return [`Renew your support (voucher)${eBy}. If you do not renew, the support stops.`, `Hãy gia hạn hỗ trợ (phiếu voucher)${vBy}. Nếu không gia hạn, hỗ trợ sẽ bị dừng.`, `请${zBy}办理补助（代金券）续期。如果不续期，补助会停止。`];
+    if (k === 'checkup' && st === 'infant') return [`Your child's infant health check-up is due. Book a designated clinic and get it done${eBy}. It is free.`.replace(/ It is free\./, /무료/.test(sm) ? ' It is free.' : ''), `Đã đến kỳ khám sức khỏe cho trẻ nhỏ. Hãy đặt lịch tại cơ sở khám được chỉ định và cho bé đi khám${vBy}.${/무료/.test(sm) ? ' Miễn phí.' : ''}`, `孩子的婴幼儿健康检查到期了。请${zBy}到指定机构预约并完成检查。${/무료/.test(sm) ? '免费。' : ''}`];
     if (k === 'checkup' && st === 'result') return [`Please go back to the check-up clinic for a follow-up test${eBy}.`, `Hãy quay lại cơ sở khám để làm xét nghiệm lại${vBy}.`, `请${zBy}回到体检机构做复查。`];
     if (k === 'checkup') return [`Please book and get your health check-up at a designated clinic${eBy}.`, `Hãy đặt lịch và đi khám sức khỏe tại cơ sở khám được chỉ định${vBy}.`, `请${zBy}到指定体检机构预约并完成体检。`];
     if (k === 'lease') {
@@ -3348,7 +3905,9 @@
     }
     if (k === 'general' && st === 'jobseeker_pay') {
       const amtEn = enAmt ? ` (${enAmt})` : '', amtVi = viAmt ? ` (${viAmt})` : '', amtZh = zhAmt ? `（${zhAmt}）` : '';
-      return [`Your unemployment benefit${amtEn} is scheduled to be paid. Go to the job center${enDate ? ' on ' + enDate : ''} for unemployment recognition, or the next payment will not be made.`, `Trợ cấp thất nghiệp${amtVi} sẽ được trả. Hãy đến trung tâm việc làm${viDate ? ' vào ' + viDate : ''} để được công nhận thất nghiệp, nếu không lần trả tiếp theo sẽ không có.`, `您的失业补助${amtZh}即将发放。请${zhDate ? '于' + zhDate : ''}到就业中心办理失业认定，否则下次补助不会发放。`];
+      const sm = String(r.summary || '');
+      const how = /고용센터에 가/.test(sm) ? ['at the job center', 'tại trung tâm việc làm', '到就业中心'] : /고용24/.test(sm) ? ['online (Work24)', 'trực tuyến (Work24)', '在网上（Work24）'] : ['', '', ''];
+      return [`Your unemployment benefit${amtEn} is scheduled to be paid. Complete unemployment recognition${how[0] ? ' ' + how[0] : ''}${enDate ? ' on ' + enDate : ''}, or the next payment will not be made.`, `Trợ cấp thất nghiệp${amtVi} sẽ được trả. Hãy làm thủ tục công nhận thất nghiệp${how[1] ? ' ' + how[1] : ''}${viDate ? ' vào ' + viDate : ''}, nếu không lần trả tiếp theo sẽ không có.`, `您的失业补助${amtZh}即将发放。请${zhDate ? '于' + zhDate : ''}${how[2]}办理失业认定，否则下次补助不会发放。`];
     }
     if (k === 'tax' && st === 'annual_prepay') return [`This is optional. If you apply and pay the whole year's car tax${eBy}, you get a discount. There is no penalty if you do not.`, `Việc này là tùy chọn. Nếu đăng ký và nộp thuế ô tô cả năm${vBy}, bạn được giảm tiền. Không đăng ký cũng không bị phạt.`, `这是自愿的。如果${zBy}申请并一次缴纳全年汽车税，可以享受减免。不申请也不会受罚。`];
     if (k === 'fine' && st === 'objection') return [`If you disagree, send your objection in writing within 60 days of receiving the notice${eBy}.`, `Nếu không đồng ý, hãy gửi ý kiến phản đối bằng văn bản trong vòng 60 ngày kể từ ngày nhận thông báo${vBy}.`, `如有异议，请在收到通知之日起60天内${zBy}以书面形式提出。`];
@@ -3390,7 +3949,7 @@
     ].join('\r\n');
   }
 
-  const api = { josaRo, analyze, localTranslations, ddayWords, urgency, findIncrease, WARN_TEXT, normalize, extractDates, extractAmounts, extractPhones, extractUrls, extractSender, scamCheck, findTerms, plainify, splitSentences, maskPersonal, unsupported, makeICS, TYPES, fmtDate, fmtShort, ddayText, isoDate, josa, hasBatchim, wonText, parseKoreanNumber, LAW_AS_OF };
+  const api = { josaRo, jo, fixJosaText, analyze, localTranslations, ddayWords, urgency, findIncrease, WARN_TEXT, normalize, extractDates, extractAmounts, extractPhones, extractUrls, extractSender, scamCheck, findTerms, plainify, splitSentences, maskPersonal, unsupported, makeICS, TYPES, fmtDate, fmtShort, ddayText, isoDate, josa, hasBatchim, wonText, parseKoreanNumber, LAW_AS_OF };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PureoEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

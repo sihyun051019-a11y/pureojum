@@ -8,8 +8,10 @@
  * 4) 누르는 자리: 건너뛰기 링크·체크 칸이 44px 이상인지.
  * 4-1) 결과가 나오면 포커스가 결과 제목(#result-title)에 가는지.
  * 5) 소리로 듣기: 누르면 '그만 듣기'로 바뀌고, 다시 누르면 멈추는지(cancel), 느리게(0.7배)·보통 빠르기가 바뀌는지.
+ * 5-1) 8차: 소리로 읽을 때 요약부터 읽고 '읽는 중' 띠·읽는 칸 표시가 보이는지.
  * 6) 새 흐름(일반인 평가 1차 반영): 사진 글 확인 단계(앞자리가 이상한 번호 표시), 빠른 질문 답이 화면 안에 보이고 포커스를 받는지,
  *    '보내는 글 보기·고치기' 창(aria-modal), 글씨를 골라도 판이 열려 있는지. 각 화면에서 axe 도 돌려요.
+ *    8차: 보내는 참고 값, 아래 버튼이 질문 칸을 가리지 않는지, 달력 고르기·크게 보여 드리기 창, 사기 문자의 달력 버튼 없음·112 문자.
  * 실행: python3 -m http.server 8765 를 켠 뒤
  *   AXE_PATH=/path/to/node_modules/axe-core/axe.min.js node test/a11y-check.js
  * (axe-core 는 저장소에 넣지 않았어요. npm i axe-core 로 받은 경로를 AXE_PATH 로 알려 주세요.)
@@ -240,6 +242,9 @@ async function axeRun(page) {
         await sp.click();
         let st = await page.evaluate(() => ({ pressed: document.querySelector('[data-fkey="speak"]').getAttribute('aria-pressed'), text: document.querySelector('[data-fkey="speak"]').textContent, log: window.__speech }));
         if (st.pressed !== 'true' || !/그만 듣기/.test(st.text) || !st.log.spoken.length || !/ko/.test(st.log.spoken[0].lang)) fails.push(`[소리 글씨${f}] 듣기를 눌러도 '그만 듣기'로 바뀌지 않아요 ${JSON.stringify(st)}`);
+        // 8차: 요약부터 읽고, '읽는 중' 띠와 읽는 칸 표시가 보여요
+        const rd = await page.evaluate(() => ({ bar: !document.getElementById('reading').hidden, hl: !!document.querySelector('.is-reading'), first: (window.__speech.spoken[0] || {}).text || '' }));
+        if (!rd.bar || !rd.hl || /사기|주의하세요/.test(rd.first)) fails.push(`[소리 글씨${f}] 읽는 중 표시·읽는 순서 ${JSON.stringify(rd)}`);
         const normalRate = st.log.spoken.length ? st.log.spoken[st.log.spoken.length - 1].rate : 0;
         await page.locator('button[data-fkey="rate-slow"]').click();
         await page.waitForTimeout(50);
@@ -292,6 +297,32 @@ async function axeRun(page) {
         if (!md.open || md.modal !== 'true') fails.push(`${tag} 보내는 글 창 ${JSON.stringify(md)}`);
         await axeHere('보내는 글 창');
       } else fails.push(`${tag} 결과 화면에 '보내는 글 보기·고치기' 버튼이 없어요`);
+      // 8차: 보내는 참고 값도 창에 보여요
+      if (!(await page.evaluate(() => { const b = document.getElementById('mask-hint'); return b && !b.hidden && b.textContent.includes('사기 단계'); }))) fails.push(`${tag} 보내는 글 창에 참고 값이 안 보여요`);
+      await page.keyboard.press('Escape');
+      // 8차: 아래 고정 버튼이 질문 칸·물어보기 버튼을 가리지 않아요(질문 칸을 화면 맨 아래에 둔 채, 그리고 입력칸에 포커스)
+      for (const step of ['bottom', 'focus']) {
+        await page.evaluate(() => { const i = document.getElementById('ask-input'); const r = i.getBoundingClientRect(); window.scrollBy(0, r.bottom - innerHeight + 4); });
+        if (step === 'focus') await page.focus('#ask-input');
+        await page.waitForTimeout(250);
+        const cv = await page.evaluate(() => ['#ask-input', '[data-fkey="ask-btn"]'].map(sel => { const el = document.querySelector(sel); const r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, Math.min(innerHeight - 1, r.top + r.height / 2)); return hit === el || el.contains(hit); }));
+        if (cv.includes(false)) fails.push(`${tag} 아래 버튼이 질문 칸을 가려요(${step}) ${JSON.stringify(cv)}`);
+      }
+      // 8차: 달력 고르기 창 · 크게 보여 드리기 창
+      const cal = page.locator('[data-fkey="cal"]');
+      if (await cal.count()) {
+        await cal.click(); await page.waitForTimeout(150);
+        if (!(await page.evaluate(() => document.getElementById('cal-dialog').open))) fails.push(`${tag} 달력 고르기 창이 안 열려요`);
+        else { await axeHere('달력 고르기 창'); await page.keyboard.press('Escape'); }
+      }
+      await page.locator('[data-fkey="big"]').click(); await page.waitForTimeout(150);
+      const bg = await page.evaluate(() => ({ open: document.getElementById('big-dialog').open, text: document.getElementById('big-body').textContent.length }));
+      if (!bg.open || !bg.text) fails.push(`${tag} 크게 보여 드리기 창 ${JSON.stringify(bg)}`);
+      else { await axeHere('크게 보여 드리기'); await page.keyboard.press('Escape'); await page.waitForTimeout(100); if (await page.evaluate(() => document.getElementById('big-dialog').open)) fails.push(`${tag} 크게 보여 드리기가 Esc 로 안 닫혀요`); }
+      // 8차: 사기 문자에는 달력 버튼이 없고, 112 문자 보내기가 있어요
+      await page.goto(urlOf(SAMPLES.includes('smish') ? 'smish' : SAMPLES[0])); await page.waitForTimeout(300);
+      const sm = await page.evaluate(() => ({ cal: !!document.querySelector('[data-fkey="cal"]'), sms: !!document.querySelector('a[href="sms:112"]') }));
+      if (sm.cal || !sm.sms) fails.push(`${tag} 사기 문자 화면 ${JSON.stringify(sm)}`);
       await ctx.close();
     }
   }

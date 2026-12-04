@@ -1802,7 +1802,7 @@ test('7차 지급명령 내역: 원금·지연손해금·독촉절차비용을 �
 test('7차 모르는 문서: 날짜별 할 일(asks)을 뽑아 할 일·요약에 넣어요', () => {
   const r = run('OO아파트 관리사무소 안내 12월 8일 소독을 실시합니다. 세대 내 계시길 바랍니다. 12월 6일까지 관리사무소에 신청서를 제출해 주세요.');
   assert.equal(r.type.key, 'general');
-  assert.equal(r.asks[0].iso, '2026-12-06'); assert.equal(r.asks[0].kind, 'deadline'); assert.match(r.asks[0].what, /신청서를 내 주세요/);
+  assert.equal(r.asks[0].iso, '2026-12-06'); assert.equal(r.asks[0].kind, 'deadline'); assert.match(r.asks[0].what, /신청서를 내세요/);
   assert.ok(r.asks.some(a => a.iso === '2026-12-08'));
   assert.match(r.actions[0], /12월 6일/); assert.match(r.summary, /가장 먼저 챙길 것/);
 });
@@ -1814,7 +1814,8 @@ test('7차 사진 글자(OCR): {ocr:true}면 숫자 속 O·l을 고쳐 읽고 oc
   assert.match(r.ocrDoubts[0].why, /52,300으로 읽었어요/);
   assert.ok(r.ocrCheck.length >= 2);
   // ocr 없이도 의심 자리는 알려 줘요(고쳐 읽지는 않아요)
-  const n = run(t); assert.ok(n.ocrDoubts.length >= 3); assert.equal(n.ocr, false);
+  // 8차(일반인 2차 A1): 글로 넣은 문서에는 사진 글자 의심을 말하지 않아요
+  const n = run(t); assert.equal(n.ocrDoubts.length, 0); assert.equal(n.ocr, false); assert.ok(!(n.warnings || []).some(w => /사진에서 읽은/.test(w)));
   // 없는 앞자리 전화번호(061 → 01)
   assert.ok(E.analyze('OO군청 안내 문의 01-350-1234', { today: TODAY, ocr: true }).ocrDoubts.some(d => d.kind === 'phone'));
 });
@@ -1825,7 +1826,7 @@ test('7차 쉬운 말: 단전·단수·가산세·체납·납부, 괄호가 겹�
   assert.equal(p('단수 조치됩니다'), '물이 안 나와요(단수)');
   assert.equal(p('가산세가 부과됩니다'), '세금이 더 붙어요(가산세)');
   assert.equal(p('가산세는 10%입니다'), '더 붙는 세금은 10%입니다');
-  assert.equal(p('체납된 금액을 납부해 주세요'), '밀린 금액을 내 주세요');
+  assert.equal(p('체납된 금액을 납부해 주세요'), '밀린 금액을 내세요');
   for (const s of ['체납처분(재산 압류 등)이 진행될 수 있습니다', '단수가 예정되어 있습니다', '가산세를 포함합니다']) {
     const o = p(s); assert.ok(!/\(([^()]+)\([^()]*\1/.test(o) && !/세금가|끊김가|세금는|세금를/.test(o), s + ' → ' + o);
   }
@@ -1854,4 +1855,78 @@ test('7차 AI 없이 묻고 답하기(localAsk): 눌렀어요·보냈어요·감
   // 사기 문자에서는 문서 속 번호로 전화하지 말라고
   const s = run(DOCS.kt); assert.match(AI6.localAsk('이 번호로 전화해도 돼요?', s), /전화하지 마세요/);
   assert.match(AI6.localAsk('잡혀가요?', s), /겁을 주려는/);
+});
+
+/* ---------- 8차: 일반인 평가단 2차(A조·B조 10명) ---------- */
+const LAY2 = require('./eval-set/holdout-lay2.js');
+const lay2 = id => { const k = LAY2.find(x => x.id === id); return E.analyze(k.text, { today: TODAY, ocr: !!k.ocr }); };
+test('8차 토씨: jo·fixJosaText(압류으로·괄호 뒤 조사·을을)', () => {
+  assert.equal(E.jo('재산 압류', '으로'), '재산 압류로');
+  assert.equal(E.jo('동의서', '은'), '동의서는');
+  assert.equal(E.jo('1만 2천 원', '을'), '1만 2천 원을');
+  assert.equal(E.fixJosaText('재산 압류으로 넘어가요.'), '재산 압류로 넘어가요.');
+  assert.equal(E.fixJosaText('요구할 권리(갱신요구권)을 잃어요.'), '요구할 권리(갱신요구권)를 잃어요.');
+  assert.equal(E.fixJosaText('돈을을 내요.'), '돈을 내요.');
+});
+test('8차 금액: 취소분·단가·수수료는 주 금액이 아니고, "= 합계"와 낼 말 가까운 금액을 골라요', () => {
+  assert.equal(lay2('lay2-a2-card-settle').amount.value, 4749740);
+  const flu = lay2('lay2-a3-flu-ocr'); assert.equal(flu.amount.value, 63000);
+  assert.ok(!(flu.amounts || []).some(a => a.value === 3500 && /내야/.test(a.label)));
+  assert.equal(lay2('lay2-a3-apt-fee').amount.value, 244560);
+});
+test('8차 사진 의심 경고는 사진(OCR) 글에만', () => {
+  const k = LAY2.find(x => x.id === 'lay2-b5-water-work');
+  assert.equal(E.analyze(k.text, { today: TODAY }).ocrDoubts.length, 0);
+});
+test('8차 빠른 질문(quickQuestions)·달력·가족에게 보낼 글은 문서 종류에 맞게', () => {
+  const water = lay2('lay2-b5-water-work');
+  assert.ok(water.quickQuestions.length >= 2 && !water.quickQuestions.some(q => /어디에 내요|나눠서/.test(q)));
+  assert.ok(!/까지 해야 하는 게 맞는지/.test(water.shareText));
+  const cj = lay2('lay2-b3-cj-return'); assert.equal(cj.calendarOk, false); assert.ok(cj.quickQuestions.includes('앱을 깔았어요'));
+  const nhis = lay2('lay2-a1-nhis-arrears'); assert.match(nhis.shareText, /8만 7,450원/); assert.equal((nhis.shareText.match(/봐 줄래\?/g) || []).length, 1);
+  // 칩마다 '모른다'가 아닌 답이 있어요
+  for (const id of ['lay2-b5-water-work', 'lay2-b1-payment-order', 'lay2-a4-deposit-return', 'lay2-a2-card-settle', 'lay2-b3-cj-return', 'lay2-b5-farmland-1yr']) {
+    const r = lay2(id);
+    for (const q of r.quickQuestions) assert.ok(!/답을 몰라요/.test(AI6.localAsk(q, r)), id + ' · ' + q);
+  }
+});
+test('8차 localAsk: 남의 일(엄마가 눌렀대요·깔았대요)·가족에게 할 말·이자·조문·제출처·단수 요금', () => {
+  const cj = lay2('lay2-b3-cj-return'), A = q => AI6.localAsk(q, cj);
+  const inst = A('엄마가 앱도 깔았대요');
+  assert.match(inst.split('\n').slice(0, 2).join(' '), /지우/); assert.match(inst, /비행기/); assert.match(inst, /118/); assert.match(inst, /은행/);
+  assert.match(A('아빠가 링크를 눌렀다네요'), /비행기/);
+  const fam = A('엄마한테 뭐라고 말해 드려야 해요?'); assert.match(fam, /사기/); assert.match(fam, /누르지/);
+  const po = lay2('lay2-b1-payment-order'), B = q => AI6.localAsk(q, po);
+  assert.match(B('이자를 계산하면 얼마나 늘어납니까?'), /38만 4천 원/);
+  assert.match(B('민사소송법 제468조가 뭐요?'), /law\.go\.kr/);
+  assert.match(B('이의신청서를 어디에 어떻게 냅니까?'), /서울중앙지방법원/);
+  assert.match(AI6.localAsk('요금 안 내서 끊는 거예요?', lay2('lay2-b5-water-work')), /아니에요/);
+  // 모르는 질문: 지어내지 않고 문서 연락처로
+  const unk = AI6.localAsk('우주선 색깔은?', lay2('lay2-a2-card-settle')); assert.match(unk, /답을 몰라요/); assert.match(unk, /1588-1688/);
+});
+test('8차 AI 보내기: 미리보기(hintFor)와 실제 보내는 글(payloadFor)이 같고, 금액은 주 금액만', () => {
+  const r = lay2('lay2-a2-card-settle');
+  const p = AI6.payloadFor('문서', r);
+  for (const [k, v] of Object.entries(AI6.hintFor(r))) assert.ok(p.user.includes(`- ${k}: ${v}`), k);
+  assert.equal(p.messages[1].content, p.user); assert.equal(p.messages[0].content, AI6.SYSTEM);
+  assert.match(p.hint['금액'], /474만 9,740원/); assert.ok(!/38만 원/.test(p.user.split('[규칙')[1]));
+});
+test('8차 번역: 베트남어 일/월 날짜를 "없는 날짜"로 버리지 않고, 날짜가 다른 할 일을 하나씩 옮겨요', () => {
+  const k = LAY2.find(x => x.id === 'lay2-a3-school-mixed'), r = lay2('lay2-a3-school-mixed');
+  assert.deepEqual(E.unsupported(k.text, 'Trước ngày 9/12: nộp giấy đồng ý. Ngày 11/12: trừ 12.000 won.', { today: TODAY }), []);
+  assert.ok(E.unsupported(k.text, 'Hãy nộp trước ngày 13/12.', { today: TODAY }).length > 0);
+  assert.match(r.localTranslations.vi, /9\/12/); assert.match(r.localTranslations.vi, /10\/12/); assert.match(r.localTranslations.vi, /11\/12/);
+  const vi = 'Đây là thông báo của trường. Trước ngày 9/12, hãy nộp giấy đồng ý tham gia. Trước ngày 10/12, nộp đơn tư vấn nếu muốn. Ngày 11/12, phí 12.000 won sẽ được trừ qua School Banking. Hãy chuẩn bị cơm hộp và nước. Nếu có thắc mắc, hãy gọi 02-123-4567.';
+  assert.equal(AI6.grounded(r, 'translation', vi), '');
+  const out = AI6.checkAnswer({ summary: r.summary, translations: { vi } }, r, 't');
+  assert.equal(out.translations && out.translations.vi, vi);
+  // 안심 말은 여전히 버려요
+  assert.ok(AI6.grounded(r, 'translation', 'Trước ngày 9/12, hãy nộp giấy đồng ý. Đây là tin nhắn thật.'));
+  assert.ok(AI6.grounded(r, 'translation', 'Return the consent form by December 9. Everything is in order.'));
+});
+test('8차 평가셋 lay2(일반인 평가단 2차) 33건: 모두 맞음, 누출 0, 사기 높음 놓침·오탐 0', () => {
+  const { evaluate } = require('./eval-set/run.js');
+  const res = evaluate(LAY2);
+  const bad = res.rows.filter(r => !r.all).map(r => r.id + ' ' + (r.why || r.got));
+  assert.deepEqual(bad, []); assert.equal(res.leaks, 0); assert.equal(res.cm.fn, 0); assert.equal(res.cm.fp, 0);
 });
