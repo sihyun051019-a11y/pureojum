@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* 평가셋 채점: node test/eval-set/run.js  (--md 를 붙이면 README 표 모양으로, --wrong 을 붙이면 틀린 것만,
- * --holdout 은 처음 보는 입력 v2, --v3 은 처음 보는 입력 v3, --v4 는 5차 심사 입력 v4, --lay1 은 일반인 평가단 1차·6차 심사 입력, --lay2 는 일반인 평가단 2차 입력, --all 은 v1+v2+v3+v4+lay1+lay2)
+ * --holdout 은 처음 보는 입력 v2, --v3 은 처음 보는 입력 v3, --v4 는 5차 심사 입력 v4, --lay1 은 일반인 평가단 1차·6차 심사 입력, --lay2 는 일반인 평가단 2차 입력, --lay3 은 일반인 평가단 3차 입력, --gen 은 일반화 검사용 처음 보는 종류 15건, --all 은 v1+v2+v3+v4+lay1+lay2+lay3+gen)
  * lay1 의 check(r) 는 종류·방향·사기 단계 밖에서 꼭 맞아야 할 것(할 일·금액 내역·날짜)을 봐요. 틀리면 '모두 맞음'에서 빠져요.
  * 종류·방향·사기 단계 정확도, 사기 '높음' 혼동행렬, 개인정보 가리기 누출 수를 세요. 기준일 2026-12-04. */
 const E = require('../../js/engine.js');
@@ -10,6 +10,8 @@ const V3 = require('./holdout-v3.js');
 const V4 = require('./holdout-v4.js');
 const LAY1 = require('./holdout-lay1.js');
 const LAY2 = require('./holdout-lay2.js');
+const LAY3 = require('./holdout-lay3.js');
+const GEN = require('./holdout-gen.js');
 const TODAY = '2026-12-04T09:00:00';
 
 const ok = (want, got) => Array.isArray(want) ? want.includes(got) : want === got;
@@ -43,7 +45,7 @@ function evaluate(cases = CASES) {
 function pct(a, b) { return b ? `${Math.round(a / b * 1000) / 10}%` : '-'; }
 
 if (require.main === module) {
-  const set = process.argv.includes('--holdout') ? HOLDOUT : process.argv.includes('--v3') ? V3 : process.argv.includes('--v4') ? V4 : process.argv.includes('--lay1') ? LAY1 : process.argv.includes('--lay2') ? LAY2 : process.argv.includes('--all') ? CASES.concat(HOLDOUT, V3, V4, LAY1, LAY2) : CASES;
+  const set = process.argv.includes('--holdout') ? HOLDOUT : process.argv.includes('--v3') ? V3 : process.argv.includes('--v4') ? V4 : process.argv.includes('--lay1') ? LAY1 : process.argv.includes('--lay2') ? LAY2 : process.argv.includes('--lay3') ? LAY3 : process.argv.includes('--gen') ? GEN : process.argv.includes('--all') ? CASES.concat(HOLDOUT, V3, V4, LAY1, LAY2, LAY3, GEN) : CASES;
   const res = evaluate(set);
   const md = process.argv.includes('--md');
   if (md) {
@@ -65,4 +67,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { evaluate, TODAY, CASES, HOLDOUT, V3, V4, LAY1, LAY2 };
+module.exports = { evaluate, TODAY, CASES, HOLDOUT, V3, V4, LAY1, LAY2, LAY3, GEN };

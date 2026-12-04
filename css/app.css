@@ -31,7 +31,11 @@
  * 아래 '읽는 중' 띠(.reading, .dock 과 같은 자리·같은 틀), 문자·누리집 버튼(.call__alt-btn), 계좌 복사(.copy-btn), 달력 고르기(.cal-pick),
  * 크게 보여 드리기(.big, 화면 전체 창), 받은 날 칸(.recv), 결론 카드 끝 낱말(.main__terms), 보내는 참고 값(.mask-hint).
  * 새 토큰은 없어요. 강조는 남색·포커스 파랑만 쓰고, 노란 선은 여전히 시그니처 자리에만 있어요.
- * 8차 통합: AI 상태 줄은 '풀이 결과' 머리 줄 안 둘째 줄(.result__status), 「정리하면」 줄이 요약을 되풀이하면 버튼만 남겨요(.wrapup--bare). 새 토큰은 없어요. */
+ * 8차 통합: AI 상태 줄은 '풀이 결과' 머리 줄 안 둘째 줄(.result__status), 「정리하면」 줄이 요약을 되풀이하면 버튼만 남겨요(.wrapup--bare). 새 토큰은 없어요.
+ * 9차(일반인 3차 평가 반영): 결과 머리 도구 줄(.result__tools: 물어보기·아주 짧게 보기), 아주 짧게 보기 카드(.brief, .result.is-brief),
+ * 처음 보는 문서 한 줄(.lowconf), 계좌 복사 줄(.acc-copy), 국민신문고 안내(.call__noalt), 빼 둔 AI 문장(.band__drop).
+ * 9차 통합: 처음 보는 문서 한 줄은 엔진 글(confidenceNote)과 까닭 한 줄(.lowconf__why, --small·보통 굵기·--ink-2). 새 토큰은 없어요.
+ * 글씨 크기 판 글자는 본문 크기 이상, 좁은 화면·200% 확대에서 머리 줄은 한 줄로 낮게. 새 토큰은 없어요(파일 끝 9차 묶음). */
 :root {
   /* 바탕·면: 따뜻한 종이 램프 하나 */
   --bg: #f6f3ee;           /* 책상 위 종이 */
@@ -1034,4 +1038,93 @@ html[data-contrast="more"] .big__row, html[data-contrast="more"] .big__do { bord
 @media (forced-colors: active) {
   .is-reading { outline: 3px solid Highlight; }
   .reading, .big__row, .big__do, .call__alt-btn, .copy-btn { border: 1px solid CanvasText; }
+}
+
+/* ---------- 9차(일반인 3차 평가 반영) ----------
+ * 결과 머리 도구 줄(.result__tools: 물어보기 바로 가기·아주 짧게 보기), 아주 짧게 보기 카드(.brief, 켜면 .result.is-brief 가 나머지 칸을 숨겨요),
+ * 처음 보는 문서 한 줄(.lowconf), 계좌 복사 줄(.acc-copy), 문자·누리집이 없을 때 국민신문고 안내(.call__noalt), 빼 둔 AI 문장(.band__drop),
+ * 글씨 크기 판 글자를 본문 크기 이상으로, 좁은 화면·200% 확대(높이 520px 이하)에서 머리 줄을 한 줄로 낮게. 새 토큰은 없어요. */
+.view-panel__title, .view-panel__note { font-size: 1em; }
+.fontsize__btn { font-size: 1em; }
+.fontsize__btn[data-font="1"] { font-size: 1.04em; }
+.fontsize__btn[data-font="2"] { font-size: 1.08em; }
+.fontsize__btn[data-font="3"] { font-size: 1.12em; }
+@media (max-width: 300px) { .fontsize { grid-template-columns: 1fr; } }
+
+@media (max-width: 480px), (max-height: 520px) {
+  .wrap.top__row { padding-top: 4px; padding-bottom: 4px; flex-wrap: nowrap; }
+  .brand__mark { width: 36px; height: 36px; }
+  .brand__text b { font-size: 1.25rem; padding-bottom: 2px; }
+  .brand__text b::after { height: 3px; left: -10px; }
+  .brand__text small { display: none; }
+  .view-btn { padding: 4px 10px 4px 6px; min-height: var(--tap); }
+}
+@media (max-height: 520px) { .view-btn__now { display: none; } }
+@media (max-width: 300px) {
+  .brand__mark { display: none; }
+  .brand__text b { font-size: 1.125rem; }
+  .brand__text b::after { left: -4px; }
+  .view-btn { flex: 0 0 auto; padding: 4px 8px; }
+  .view-btn svg, .view-btn__now { display: none; }
+}
+
+.result__tools { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+.tool-btn { flex: 1 1 9em; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 4px 12px; border-radius: var(--r-ctl); border: 1px solid var(--line-strong); background: var(--card); color: var(--accent); font-weight: 700; font-size: 1em; box-shadow: var(--shadow); transition: transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
+.tool-btn:hover { transform: translateY(-1px); box-shadow: var(--shadow-lift); border-color: var(--primary-2); }
+.tool-btn svg { flex: 0 0 auto; }
+.tool-btn[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+@media (min-width: 700px) { .tool-btn { flex: 0 1 auto; } }
+
+.result.is-brief .result__col > .slot:not(.slot--brief):not(.slot--ask) { display: none; }
+.result.is-brief.is-wide .result__cols { display: block; max-width: 760px; }
+.result.is-brief.is-wide .result__col + .result__col { margin-top: 12px; }
+.brief { display: grid; gap: 12px; border-top: 6px solid var(--t, var(--primary)); }
+.brief__k { margin: 0; font-size: var(--small); font-weight: 700; color: var(--ink-2); }
+.brief__one { margin: 0; display: flex; gap: 8px; align-items: flex-start; font-size: 1.3em; font-weight: 700; line-height: 1.4; letter-spacing: -.01em; }
+.brief__one svg { flex: 0 0 auto; margin-top: 4px; }
+.brief__one--scam { color: var(--red-ink); }
+.brief__one--scam svg { color: var(--red); }
+.brief__list { margin: 0; display: grid; gap: 8px; }
+.brief__row { display: grid; gap: 2px; padding: 12px; border-radius: var(--r-ctl); background: var(--surface-2); border: 1px solid var(--line); }
+.brief__row dt { font-size: var(--small); font-weight: 700; color: var(--ink-2); }
+.brief__row dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.brief__row dd > b { font-size: 1.14em; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.brief__sub { display: block; font-size: var(--small); font-weight: 600; color: var(--ink-2); }
+.brief__row--soon { background: var(--red-soft); border-color: var(--red); }
+.brief__row--todo { background: var(--sun-soft); border-color: var(--sun-line); }
+.brief__row--todo dt { color: var(--sun-ink); }
+.brief--scam .brief__row--todo { background: var(--red-soft); border-color: var(--red); }
+.brief--scam .brief__row--todo dt { color: var(--red-ink); }
+.brief__call { display: grid; gap: 8px; }
+.brief__call-k { margin: 0; font-size: var(--small); font-weight: 700; color: var(--ink-2); }
+.brief__none { margin: 0; color: var(--ink-2); }
+.brief__all { justify-self: start; }
+
+.lowconf { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 12px; padding: 8px 12px; border-radius: var(--r-ctl); border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--ink); font-size: var(--small); font-weight: 600; line-height: 1.5; }
+.lowconf svg { flex: 0 0 auto; margin-top: 2px; color: var(--accent); }
+.lowconf__why { display: block; margin-top: 2px; font-weight: 400; color: var(--ink-2); }
+.brief .lowconf { margin: 0; }
+.big .lowconf { font-size: .62em; margin: 0; }
+
+.acc-copy { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.todo li > .acc-copy { margin: 4px 0 4px 12px; }
+.asks__w .acc-copy { margin-top: 4px; }
+.big .copy-btn { font-size: .6em; min-height: 56px; }
+
+.call__noalt { margin-top: 4px; }
+.call__noalt .call__help { margin-top: 8px; }
+.big .call__alt { margin-top: 8px; }
+.big .call__alt-btn { font-size: .62em; min-height: 56px; text-decoration: none; }
+.big .call__help { font-size: .6em; }
+
+.band__drop { flex: 1 0 100%; font-size: var(--small); }
+.band__drop > summary { display: inline-flex; align-items: center; min-height: var(--tap); padding: 0 4px; cursor: pointer; color: var(--accent-2); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+.band__drop-list { margin: 4px 0 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.band__drop-t { display: block; color: var(--ink); }
+.band__drop-why { display: block; color: var(--ink-2); }
+.ask__quick--in { margin: 8px 0 4px; }
+.dialog__tr { font-weight: 600; color: var(--ink); }
+@media (forced-colors: active) {
+  .tool-btn[aria-pressed="true"] { outline: 3px solid Highlight; }
+  .brief__row, .lowconf { border: 1px solid CanvasText; }
 }

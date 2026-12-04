@@ -12,6 +12,7 @@
  * 6) 새 흐름(일반인 평가 1차 반영): 사진 글 확인 단계(앞자리가 이상한 번호 표시), 빠른 질문 답이 화면 안에 보이고 포커스를 받는지,
  *    '보내는 글 보기·고치기' 창(aria-modal), 글씨를 골라도 판이 열려 있는지. 각 화면에서 axe 도 돌려요.
  *    8차: 보내는 참고 값, 아래 버튼이 질문 칸을 가리지 않는지, 달력 고르기·크게 보여 드리기 창, 사기 문자의 달력 버튼 없음·112 문자.
+ *    9차: 「물어보기」 바로 가기(질문 칸 포커스), 「아주 짧게 보기」(짧은 카드만·기억·문자/누리집 버튼, axe).
  * 실행: python3 -m http.server 8765 를 켠 뒤
  *   AXE_PATH=/path/to/node_modules/axe-core/axe.min.js node test/a11y-check.js
  * (axe-core 는 저장소에 넣지 않았어요. npm i axe-core 로 받은 경로를 AXE_PATH 로 알려 주세요.)
@@ -323,6 +324,18 @@ async function axeRun(page) {
       await page.goto(urlOf(SAMPLES.includes('smish') ? 'smish' : SAMPLES[0])); await page.waitForTimeout(300);
       const sm = await page.evaluate(() => ({ cal: !!document.querySelector('[data-fkey="cal"]'), sms: !!document.querySelector('a[href="sms:112"]') }));
       if (sm.cal || !sm.sms) fails.push(`${tag} 사기 문자 화면 ${JSON.stringify(sm)}`);
+      // 9차: 「물어보기」 바로 가기는 질문 칸으로 가서 포커스를 둬요
+      await page.goto(urlOf(SAMPLES.includes('fine') ? 'fine' : SAMPLES[0])); await page.waitForTimeout(300);
+      await page.click('[data-fkey="ask-jump"]'); await page.waitForTimeout(300);
+      const aj = await page.evaluate(() => { const i = document.getElementById('ask-input'); const r = i.getBoundingClientRect(); return { focus: document.activeElement === i, inView: r.top >= 0 && r.top < innerHeight }; });
+      if (!aj.focus || !aj.inView) fails.push(`${tag} 물어보기 바로 가기 ${JSON.stringify(aj)}`);
+      // 9차: 아주 짧게 보기 — 켜면 짧은 카드만, 이 휴대폰에 기억, 물어볼 곳에 문자·누리집 버튼
+      await page.click('#brief-toggle'); await page.waitForTimeout(200);
+      const bf = await page.evaluate(() => ({ pressed: document.getElementById('brief-toggle').getAttribute('aria-pressed'), card: !!document.querySelector('.slot--brief .brief'), main: getComputedStyle(document.querySelector('.slot--main')).display, alt: document.querySelectorAll('.slot--brief .call__alt-btn').length, saved: localStorage.getItem('pureojum:brief') }));
+      if (bf.pressed !== 'true' || !bf.card || bf.main !== 'none' || !bf.alt || bf.saved !== 'true') fails.push(`${tag} 아주 짧게 보기 ${JSON.stringify(bf)}`);
+      await axeHere('아주 짧게 보기');
+      await page.click('#brief-toggle'); await page.waitForTimeout(100);
+      await page.evaluate(() => localStorage.removeItem('pureojum:brief'));
       await ctx.close();
     }
   }

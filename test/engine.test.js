@@ -1930,3 +1930,60 @@ test('8차 평가셋 lay2(일반인 평가단 2차) 33건: 모두 맞음, 누출
   const bad = res.rows.filter(r => !r.all).map(r => r.id + ' ' + (r.why || r.got));
   assert.deepEqual(bad, []); assert.equal(res.leaks, 0); assert.equal(res.cm.fn, 0); assert.equal(res.cm.fp, 0);
 });
+
+/* ---------- 9차: 일반인 평가단 3차(lay3) + 처음 보는 종류 15건(gen) ---------- */
+const LAY3 = require('./eval-set/holdout-lay3.js');
+const GEN = require('./eval-set/holdout-gen.js');
+const lay3 = id => { const k = LAY3.find(x => x.id === id); return E.analyze(k.text, { today: TODAY, ocr: !!k.ocr }); };
+test('9차 평가셋 lay3(일반인 평가단 3차) 31건: 모두 맞음, 누출 0, 사기 높음 놓침·오탐 0', () => {
+  const { evaluate } = require('./eval-set/run.js');
+  const res = evaluate(LAY3);
+  const bad = res.rows.filter(r => !r.all).map(r => r.id + ' ' + (r.why || r.got));
+  assert.deepEqual(bad, []); assert.equal(res.leaks, 0); assert.equal(res.cm.fn, 0); assert.equal(res.cm.fp, 0);
+});
+test('9차 평가셋 gen(처음 보는 종류 15건): 모두 맞음, 틀 문장(20%·고용센터·110) 새지 않음', () => {
+  const { evaluate } = require('./eval-set/run.js');
+  const res = evaluate(GEN);
+  const bad = res.rows.filter(r => !r.all).map(r => r.id + ' ' + (r.why || r.got));
+  assert.deepEqual(bad, []); assert.equal(res.cm.fp, 0);
+});
+test('9차 확신 문턱: 처음 보는 종류는 confidence low + 문서 문장으로, 아는 종류는 high', () => {
+  const r = E.analyze(GEN.find(x => x.id === 'gen-draft-exam').text, { today: TODAY });
+  assert.equal(r.confidence, 'low'); assert.match(r.confidenceNote, /처음 보는 종류/);
+  assert.equal(r.deadline.iso, '2027-01-14'); assert.match(r.summary, /병역판정검사/);
+  assert.ok(!/20%|고용센터/.test(r.summary + r.actions.join(' ')));
+  const h = lay3('lay3-a1-nhis-arrears');
+  assert.equal(h.confidence, 'high'); assert.ok(h.oneLine && h.oneLine.length <= 80, h.oneLine);
+});
+test('9차 마감: 내는 문서의 마감은 "내는 말"에 붙은 날짜(방과후 12/18), 다른 날짜 할 일은 따로', () => {
+  const r = lay3('lay3-b2-afterschool-fee');
+  assert.equal(r.deadline.iso, '2026-12-18'); assert.equal(r.deadline.label, '돈 내기 마감');
+  assert.ok(r.actions.some(a => /12월 15일/.test(a) && /포기/.test(a)));
+});
+test('9차 묻고 답하기: 낱말 뜻·물어본 조문 그대로·월급 압류 일반 원칙·사기 문서 "엄마 폰"', () => {
+  assert.match(AI6.localAsk('번호판 영치가 뭐예요?', lay3('lay3-b4-cartax-plate')), /떼어/);
+  const po = lay3('lay3-b1-payment-order');
+  const a470 = AI6.localAsk('제470조는 무엇을 정한 조문입니까?', po), a468 = AI6.localAsk('민사소송법 제468조가 뭐요?', po);
+  assert.match(a470, /제470조/); assert.match(a468, /제468조는 이 문서에 적힌/); assert.notEqual(a470, a468);
+  assert.match(AI6.localAsk('확정되면 월급도 압류됩니까?', po), /압류금지 범위[\s\S]*132/);
+  const mom = AI6.localAsk('엄마 폰 어떻게 해요', lay3('lay3-b3-mom-giftcard'));
+  assert.match(mom, /비행기 모드/); assert.ok(!/이 문서의 말을 믿고 따르면/.test(mom));
+});
+test('9차 번역: 장소·물건 이름에 한글이 남지 않고, 지난 날짜는 옮기지 않아요', () => {
+  const vi = lay3('lay3-a3-school-mixed').localTranslations.vi;
+  assert.ok(!/[가-힣]/.test(vi), vi); assert.match(vi, /15\/12 đến 18\/12/);
+  const st = lay3('lay3-a3-stay-extension').localTranslations.vi;
+  assert.match(st, /HiKorea/); assert.match(st, /1345/);
+});
+test('9차 통합: 달력에 없는 날짜(12월 99일·13월·2월 30일·4월 31일)는 AI 문장에서 빼고, 뺀 문장은 droppedSentences 로 그대로 넘겨요', () => {
+  const local = run(DOCS.settle);
+  for (const s of ['12월 99일까지 돈을 내세요.', '13월 5일까지 내세요.', '2월 30일까지 내세요.', '4월 31일까지 내세요.', '2026. 12. 99.까지 내세요.'])
+    assert.ok(E.unsupported(local.text, s, { today: TODAY }).length, s);
+  assert.deepEqual(E.unsupported(local.text, '12월 20일까지 52,300원을 내세요.', { today: TODAY }), []);
+  assert.deepEqual(E.impossibleDates('2028년 2월 29일, 2월 29일'), []);
+  const r = AI6.checkAnswer({ summary: '건강보험료 정산 추가 납부 안내예요.', actions: ['12월 99일까지 돈을 내세요.', '12월 20일까지 52,300원을 내세요.'], faq: [], terms: [], plain: [], scamReasons: [] }, local, 't');
+  assert.ok(!r.actions.some(a => /99일/.test(a)), r.actions.join(' / '));
+  assert.ok(r.dropped >= 1);
+  const d = r.droppedSentences.find(x => /12월 99일/.test(x.text));
+  assert.ok(d, JSON.stringify(r.droppedSentences)); assert.match(d.why, /날짜/);
+});

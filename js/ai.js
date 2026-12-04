@@ -427,6 +427,8 @@
     const E = engine();
     const source = local.text || '';
     if (!s) return 'empty';
+    // 9차 통합: 달력에 없는 날짜(12월 99일·13월·2월 30일)는 어떤 칸이든 버려요
+    if (impossibleDate(s)) return 'number';
     // 번역은 날짜 꼴이 달라서(베트남어 7/12 = 12월 7일) 숫자만 원문과 견줘요
     if (kind === 'translation') { if (source && !numbersSupported(source, s)) return 'number'; }
     else if (E && E.unsupported && source) { try { if (E.unsupported(source, s).length) return 'number'; } catch (_) { } }
@@ -493,6 +495,33 @@
     return '';
   }
 
+  /* 9차 통합: 달력에 없는 날짜가 있는지(엔진이 없으면 같은 규칙으로 직접 봐요) */
+  function impossibleDate(sentence) {
+    const E = engine();
+    if (E && typeof E.impossibleDates === 'function') { try { return E.impossibleDates(String(sentence || '')).length > 0; } catch (_) { } }
+    const bad = (y, mo, d) => mo < 1 || mo > 12 || d < 1 || d > 31 || d > new Date(y || 2024, mo, 0).getDate();
+    const t = String(sentence || '');
+    for (const m of t.matchAll(/(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,3})\s*일/g)) if (bad(+m[1] || 0, +m[2], +m[3])) return true;
+    for (const m of t.matchAll(/(?<![\d.])(\d{4})\s*([.\-/])\s*(\d{1,2})\s*\2\s*(\d{1,3})(?!\d)/g)) if (bad(+m[1], +m[3], +m[4])) return true;
+    return false;
+  }
+  // 9차 통합: 뺀 AI 문장의 까닭(쉬운 말). 화면의 「빼 둔 AI 문장 보기」가 그대로 보여 줘요
+  function whyKo(code) {
+    const c = String(code || '');
+    if (c === 'number') return '원문에 없거나 달력에 없는 숫자(날짜·금액·번호)가 있어서';
+    if (c === 'reassure') return '「안전해요」처럼 안심시키는 말이라서';
+    if (c === 'claim_real') return '진짜라고 단정해서';
+    if (c === 'risky_action') return '위험한 행동을 하라고 해서';
+    if (c === 'direction') return '내는 돈과 받는 돈을 반대로 써서';
+    if (c === 'host') return '문서에 없는 누리집 주소가 있어서';
+    if (/phone|contact/.test(c)) return '문서에 없는 연락처를 말해서';
+    if (/tool/.test(c)) return '문서에 없는 앱·누리집 이야기를 해서';
+    if (/not_korean/.test(c)) return '한국어 문장이 아니라서';
+    if (/consequence/.test(c)) return '안 하면 생기는 일이 문서와 달라서';
+    if (/action/.test(c)) return '문서에 없는 할 일이라서';
+    return '문서 내용(날짜·금액·종류)과 맞지 않아서';
+  }
+
   /* 번역문 속 숫자(3자리 이상)가 원문에 없으면 버려요 */
   function numbersSupported(source, sentence) {
     const src = String(source || '').replace(/[,\s]/g, '');
@@ -512,8 +541,9 @@
       if (q === '나눠서 낼 수 있어요?' && direction && direction !== 'pay') continue;
       // '진짜 보낸 거 맞아요?'는 AI가 답하지 않아요(진짜인지는 분석기 신호와 기관 대표번호 확인으로만)
       if (q === '진짜 보낸 거 맞아요?') { if (drop) drop.unsafe = (drop.unsafe || 0) + 1; continue; }
-      if (E && E.unsupported && source && E.unsupported(source, a).length) { if (drop) drop.n++; continue; }
-      if (unsafeClaim(a, ctx)) { if (drop) drop.unsafe = (drop.unsafe || 0) + 1; continue; }
+      if ((E && E.unsupported && source && E.unsupported(source, a).length) || impossibleDate(a)) { if (drop) { drop.n++; if (drop.list) drop.list.push({ text: a, why: whyKo('number'), code: 'number' }); } continue; }
+      const uc = unsafeClaim(a, ctx);
+      if (uc) { if (drop) { drop.unsafe = (drop.unsafe || 0) + 1; if (drop.list) drop.list.push({ text: a, why: whyKo(uc), code: String(uc) }); } continue; }
       out.push({ q, a });
     }
     return out;
@@ -524,8 +554,9 @@
     for (const k of LANGS) {
       const v = str(t[k] || t[{ en: 'english', vi: 'vietnamese', zh: 'chinese' }[k]], 900);
       if (!v) continue;
-      if (source && !numbersSupported(source, v)) { if (drop) drop.n++; continue; }
-      if (unsafeClaim(v, ctx)) { if (drop) drop.unsafe = (drop.unsafe || 0) + 1; continue; }
+      if ((source && !numbersSupported(source, v)) || impossibleDate(v)) { if (drop) { drop.n++; if (drop.list) drop.list.push({ text: v, why: whyKo('number'), code: 'number' }); } continue; }
+      const uc = unsafeClaim(v, ctx);
+      if (uc) { if (drop) { drop.unsafe = (drop.unsafe || 0) + 1; if (drop.list) drop.list.push({ text: v, why: whyKo(uc), code: String(uc) }); } continue; }
       out[k] = v;
     }
     return out;
@@ -597,20 +628,21 @@
     const scam = local.scam || {};
     const source = local.text || '';
     // n: 원문에 없는 숫자 때문에 버린 수, unsafe: 안심·단정·위험 행동 말 때문에 버린 수, structure: 분석기 근거(마감일·금액·방향·원문)와 안 맞아 버린 수
-    const drop = { n: 0, unsafe: 0, structure: 0 };
+    const drop = { n: 0, unsafe: 0, structure: 0, list: [] };
     const reasons = [];
     const level = scam.level || 'low';
     const ctx = { scamLevel: level, direction: local.direction };
     const aiLevel = ['low', 'mid', 'high'].includes(j.scamLevel) ? j.scamLevel : 'low';
     const locked = lockReason(local, aiLevel);
-    const count = why => {
+    const count = (why, text) => {
       if (!why) return;
+      if (text) drop.list.push({ text: String(text), why: whyKo(why), code: String(why) });
       if (why === 'number') drop.n++;
       else if (/^(?:reassure|claim_real|risky_action|direction)$/.test(why)) drop.unsafe++;
       else drop.structure++;
       reasons.push(why);
     };
-    const keep = (kind, v, extra) => { if (!v) return ''; const why = grounded(local, kind, v, extra); if (why) { count(why); return ''; } return v; };
+    const keep = (kind, v, extra) => { if (!v) return ''; const why = grounded(local, kind, v, extra); if (why) { count(why, v); return ''; } return v; };
     const E = engine();
     // 경고 이유: 사기 신호가 있을 때만, '경고하는 말'만 받아요(허용 목록)
     const scamReasons = arr(j.scamReasons).map(r => keep('reason', str(r, 160))).filter(Boolean).slice(0, 4);
@@ -629,14 +661,14 @@
           .filter(t => keep('term', t.meaning, { word: t.word })).slice(0, 10),
         plain: arr(j.plain).filter(p => p && p.to).map(p => ({ from: str(p.from, 200), to: str(p.to, 200) }))
           .filter(p => keep('plain', p.to, { from: p.from })).slice(0, 8),
-        faq: normalizeFaq(j.faq, source, local.direction, drop, ctx).filter(f => { const why = grounded(local, 'faq', f.a, { q: f.q }); if (why) { count(why); return false; } return true; }),
+        faq: normalizeFaq(j.faq, source, local.direction, drop, ctx).filter(f => { const why = grounded(local, 'faq', f.a, { q: f.q }); if (why) { count(why, f.a); return false; } return true; }),
         skipped: 0
       };
     }
     let translations = locked ? {} : normalizeTranslations(j.translations, source, drop, ctx);
-    for (const k of Object.keys(translations)) if (badHost(source, translations[k])) { delete translations[k]; drop.structure++; }
+    for (const k of Object.keys(translations)) if (badHost(source, translations[k])) { drop.list.push({ text: translations[k], why: whyKo('host'), code: 'host' }); delete translations[k]; drop.structure++; }
     // 낮음 문서의 번역도 근거 대조를 거쳐요: 마감일·금액이 빠졌거나 다르면 버리고, 화면은 기기 안 번역을 써요
-    for (const k of Object.keys(translations)) { const why = grounded(local, 'translation', translations[k]); if (why) { delete translations[k]; count(why); } }
+    for (const k of Object.keys(translations)) { const why = grounded(local, 'translation', translations[k]); if (why) { count(why, translations[k]); delete translations[k]; } }
     // 사기 의심(중간 이상)이면 번역은 AI 문장 대신 미리 써 둔 경고문을 보여 줘요(외국인 주민이 이 문장만 읽고 링크를 누르지 않게)
     const warnFixed = (level !== 'low' || locked) && E && E.WARN_TEXT;
     if (warnFixed) translations = Object.assign({}, scam.maybeReal ? E.WARN_TEXT.maybeReal : level === 'high' ? E.WARN_TEXT.high : E.WARN_TEXT.mid);
@@ -659,6 +691,8 @@
       locked: locked || '',
       lockedSkipped: out.skipped,
       dropReasons: reasons,
+      // 9차 통합: 뺀 AI 문장 그대로와 까닭(쉬운 말). 화면의 「빼 둔 AI 문장 보기」가 씀
+      droppedSentences: drop.list.slice(0, 20),
       provider
     };
   }
@@ -777,6 +811,61 @@
     }[kind];
     return steps.join('\n');
   }
+  // 9차: 'X가 뭐예요?' → 낱말 뜻(분석 결과의 낱말 풀이 → 낱말 사전). 사전에 없으면 null
+  function glossaryOf() {
+    try { return (typeof module !== 'undefined' && module.exports) ? require('./glossary.js') : root.PureoGlossary; } catch (_) { return root.PureoGlossary; }
+  }
+  function termAnswer(q, local) {
+    const m = q.replace(/[?？!.\s]+$/, '').match(/^(?:그\s*|이\s*|여기\s*)?['"‘“]?([가-힣A-Za-z·\s]{1,20}?)['"’”]?\s*(?:이|가|은|는|이란|란|라는\s*(?:게|건|말은?))?\s*(?:뭐|무엇|뭔|무슨\s*(?:뜻|말))(?:예요|에요|이에요|인가요|이에요|이죠|죠|야|여|요|입니까|임|지|가요|래요|라고요)?$/);
+    if (!m) return null;
+    const term = m[1].trim();
+    if (!term || /^(?:이것|그것|저것|이거|그거|이게|그게|할\s*일|내가|제가)$/.test(term)) return null;
+    const G = glossaryOf() || {};
+    const dict = G.GLOSSARY || {};
+    const fromDoc = arr(local.terms).filter(t => t && t.word && t.meaning);
+    const cands = [term, term.replace(/\s+/g, ''), ...term.split(/\s+/).reverse()];
+    let hit = null;
+    for (const c of cands) {
+      const d = fromDoc.find(t => t.word === c);
+      if (d) { hit = { word: d.word, meaning: d.meaning }; break; }
+      if (dict[c]) { hit = { word: c, meaning: dict[c] }; break; }
+    }
+    if (!hit) for (const w of (G.TERMS || [])) if (w.length >= 2 && term.includes(w)) { hit = { word: w, meaning: dict[w] }; break; }
+    if (!hit) return null;
+    const sent = sentencesOf(String(local.text || '').replace(/\n+/g, '. ')).find(x => x.includes(hit.word));
+    return `'${hit.word}'는(은) 이런 뜻이에요: ${String(hit.meaning).replace(/[.\s]+$/, '')}.${sent && sent.length <= 120 ? ` 이 문서에서는 이렇게 쓰였어요: "${sent.replace(/[.\s]+$/, '')}."` : ''}`.replace(/'([^']*[가-힣])'는\(은\)/, (x, w) => `'${w}'${/[가-힣]$/.test(w) && (w.charCodeAt(w.length - 1) - 0xac00) % 28 ? '은' : '는'}`);
+  }
+  // 9차: 조문 질문은 물어본 조 번호 그대로(문서에 적힌 조와 다르면 다르다고 말해요)
+  function articleAnswer(q, local, contact) {
+    const ie = w => w + (/[가-힣]$/.test(w) && (w.charCodeAt(w.length - 1) - 0xac00) % 28 ? '이에요' : '예요');
+    const docText = String(local.text || '');
+    const qa = q.match(/(?:([가-힣]+법)\s*)?제?\s*(\d+)\s*조(?:\s*의\s*(\d+))?/);
+    const docLaws = [...docText.matchAll(/([가-힣]+법)\s*제\s*(\d+)\s*조(?:\s*의\s*(\d+))?/g)];
+    const lawName = (qa && qa[1]) || (docLaws[0] && docLaws[0][1]) || '';
+    if (!qa) {
+      const d = docLaws[0];
+      const name = d ? `${d[1]} 제${d[2]}조${d[3] ? '의' + d[3] : ''}` : '';
+      return `${local.basis ? '이 문서의 근거: ' + local.basis + ' ' : ''}조문 원문은 이 휴대폰 안에 들어 있지 않아서 짐작해서 풀지 않을게요. 국가법령정보센터(law.go.kr)에서 ${name ? `'${name}'` : '법 이름과 조 번호'}를 검색하면 원문을 볼 수 있어요. 내 경우에 어떻게 되는지는 ${contact || '보낸 곳'}에 물어보세요.`;
+    }
+    const art = `제${qa[2]}조${qa[3] ? '의' + qa[3] : ''}`;
+    const asked = `${lawName ? lawName + ' ' : ''}${art}`;
+    const inDoc = docLaws.some(d => d[2] === qa[2] && (d[3] || '') === (qa[3] || '') && (!qa[1] || d[1] === qa[1]));
+    const basisHas = new RegExp(`제\\s*${qa[2]}\\s*조${qa[3] ? '의\\s*' + qa[3] : '(?!의)'}`).test(String(local.basis || ''));
+    const docArts = docLaws.map(d => `${d[1]} 제${d[2]}조${d[3] ? '의' + d[3] : ''}`).filter((x, i, a) => a.indexOf(x) === i);
+    const seg = (String(local.basis || '').match(new RegExp(`제\\s*${qa[2]}\\s*조${qa[3] ? '의\\s*' + qa[3] : '(?!의)'}(?:\\([^)]*\\))?`)) || [])[0];
+    const head = inDoc
+      ? `${asked}는 이 문서에 적힌 조문이에요.`
+      : basisHas
+        ? `${asked}는 문서에는 없고, 분석기가 이 문서의 근거로 든 조문이에요${seg && /\(/.test(seg) ? `(${seg.replace(/^[^(]*\(|\)$/g, '')})` : ''}.${docArts.length ? ` 문서에 적힌 조문은 ${ie(docArts.join(', '))}.` : ''}`
+        : `${asked}는 이 문서에 나오지 않아요.${docArts.length ? ` 이 문서에 적힌 조문은 ${ie(docArts.join(', '))}.` : ''}`;
+    return `${head} 조문 원문은 이 휴대폰 안에 들어 있지 않아서 무슨 내용인지 짐작해서 말하지 않을게요. 국가법령정보센터(law.go.kr)에서 '${asked}'를 검색하면 원문을 볼 수 있어요. 내 경우에 어떻게 되는지는 ${contact || '보낸 곳'}에 물어보세요.`;
+  }
+  // 9차: 문서에서 '어디에 내는지' 적힌 문장을 찾아요(읍·면사무소 또는 농관원에 변경 신고)
+  function placeSentence(local) {
+    const t = String(local.text || '');
+    const ss = t.split(/\n+|(?<=[.!?])\s+/).map(x => x.trim()).filter(Boolean);
+    return ss.find(x => /(?:사무소|센터|주민센터|구청|시청|군청|법원|농관원|공단|지사|은행|우체국|보건소|출입국|외국인청|홈페이지|누리집|\.go\.kr|\.or\.kr)[^.]{0,6}(?:에|에서|으로|로)\s*(?:\S+\s*){0,3}?(?:신고|제출|신청|방문|접수|내|납부|예약)/.test(x)) || '';
+  }
   function localAsk(question, local) {
     local = local || {};
     // 남의 일로 묻는 말·전해 들은 말(엄마가 눌렀대요, 깔았다네요, 보냈다는데)도 내 일처럼 읽어요
@@ -797,6 +886,8 @@
     if (Q.sent.test(q) && (suspect || /사기|속았|당했|송금|이체/.test(q))) return incidentSteps('sent', local);
     // 진짜로 보이는 문서에 '이미 보냈어요(냈어요)': 낸 것일 수도, 사기일 수도 있어서 둘 다 말해요
     if (Q.sent.test(q) && /돈|보냈|입금|냈/.test(q) && !/(?:보냈|입금했)[^?]*(?:면|까|나요)/.test(q)) return `이 문서에 적힌 대로 냈다면 따로 할 일은 없어요. 이체 내역이나 영수증을 남겨 두고, 제대로 들어갔는지는 ${contact || '보낸 곳 대표번호'}에 물어보세요. 문서가 아니라 누가 전화·문자로 알려 준 계좌로 보냈다면 사기일 수 있어요. 그때는 바로 경찰(112)과 은행에 지급정지를 요청하세요.`;
+    // 9차: 'X가 뭐예요?' → 낱말 뜻(사기 문서에서도 뜻은 알려 줘요)
+    if (!Q.article.test(q)) { const ta = termAnswer(q, local); if (ta) return ta; }
     // 2) 문서 속 번호로 전화해도 되는지(6차 심사3-3)
     if (Q.callNum.test(q)) {
       if (suspect) return '문서 속 번호로 전화하지 마세요. 사기 문자 속 번호는 사기범에게 연결돼요. 궁금하면 그 기관 대표번호를 누리집(홈페이지)이나 114에서 직접 찾아 거세요.';
@@ -823,7 +914,11 @@
     if (suspect && Q.report.test(q)) return '사기 문자는 한국인터넷진흥원 상담센터(118)에 신고하세요. 돈이 나갔거나 개인정보를 알려 줬다면 경찰(112)에 바로 신고하세요. 신고할 때 보여 줄 수 있게 문자는 지우지 말고 화면을 캡처해 두세요.';
     if (suspect) {
       if (Q.jail.test(q) || Q.seize.test(q) || Q.ignore.test(q)) return '사기로 보이는 문자라, 적힌 말(체포·압류·정지 등)은 겁을 주려는 말일 가능성이 높아요. 답하거나 돈을 보내지 말고, 걱정되면 경찰(112)에 물어보세요.';
+      // 9차(일반인 B3): '엄마 폰 어떻게 해요' → 휴대폰을 지키는 순서(누르지 않았으면 지우기, 눌렀으면 비행기 모드·118)
+      if (/폰|휴대폰|핸드폰|휴대전화|전화기|스마트폰/.test(q) && /어떻게|어떡|어째|어찌|뭘|뭐\s*해|우짜|우째|괜찮/.test(q)) return `링크를 누르지 않았다면 그 문자를 지우고 번호를 차단하면 돼요. 신고하고 싶으면 한국인터넷진흥원 상담센터(118)에 알려 주세요.\n${incidentSteps('clicked', local)}`;
       if (faq) return faq.a;
+      // 진짜일 수도 있는 문서(사기 신호 '중간')에는 사기 상투 답 대신, 문서에서 답을 못 찾았다고 말해요
+      if (scam.level !== 'high' && !(local.type && local.type.key === 'smishing') && !scam.injection) return `이 질문의 답은 문서에서 찾지 못했어요. 짐작해서 말하지 않을게요. 사기 신호가 조금 있으니, 문서 속 번호 말고 보낸 곳 대표번호로 직접 물어보세요.`;
       return '사기 신호가 있는 문서라 이 문서의 말을 믿고 따르면 안 돼요. 링크를 누르거나 문서 속 번호로 전화하지 말고, 궁금하면 경찰(112)이나 한국인터넷진흥원 상담센터(118)에 물어보세요.';
     }
     // 문서 종류에 맞춘 답(빠른 질문 칩마다 맞는 답이 있어야 해요)
@@ -839,10 +934,15 @@
       const rate = String(local.text || '').match(/연\s*\d+(?:\.\d+)?\s*%/);
       return rate ? `이 문서에는 ${rate[0]}라고 적혀 있어요. 얼마가 붙는지는 원금과 날짜에 따라 달라요. ${askThere}` : `이 문서에는 이자가 적혀 있지 않아요. ${askThere}`;
     }
-    if (Q.article.test(q)) {
-      const law = (q.match(/([가-힣]+법)\s*(제\s*\d+\s*조(?:의\s*\d+)?)/) || String(local.text || '').match(/([가-힣]+법)\s*(제\s*\d+\s*조(?:의\s*\d+)?)/) || []);
-      const name = law[1] ? `${law[1]} ${law[2].replace(/\s+/g, '')}` : '';
-      return `${local.basis ? '이 문서의 근거: ' + local.basis + ' ' : ''}조문 원문은 이 휴대폰 안에 들어 있지 않아서 짐작해서 풀지 않을게요. 국가법령정보센터(law.go.kr)에서 ${name ? `'${name}'` : '법 이름과 조 번호'}를 검색하면 원문을 볼 수 있어요. 내 경우에 어떻게 되는지는 ${contact || '보낸 곳'}에 물어보세요.`;
+    if (Q.article.test(q)) return articleAnswer(q, local, contact);
+    // 9차(일반인 B1): 월급·연금 압류 → 일반 원칙(압류 금지 범위가 있음)만, 단정하지 않고 132로
+    if (/월급|급여|임금|봉급|연금|통장/.test(q) && /압류|뺏|빼앗|가져가/.test(q)) {
+      const can = /압류/.test(String(local.ifIgnore || '') + (local.ifIgnoreDetail || '') + (local.summary || ''));
+      return `${can ? '이 문서대로 확정되면 월급 같은 돈도 압류될 수 있어요. ' : '이 문서에는 월급을 압류한다는 말은 없어요. '}다만 법(민사집행법)에 압류하면 안 되는 범위(압류금지 범위)가 있어요. 보통 월급의 2분의 1 정도와 생활에 꼭 필요한 최소 금액은 압류할 수 없어요. 기준 금액은 바뀔 수 있고 사람마다 달라서, 내 경우에 얼마까지인지는 대한법률구조공단(132)에 무료로 물어보세요.`;
+    }
+    // 9차(일반인 A1): 건강보험료가 밀렸을 때 '병원 못 가나요' → 병원은 갈 수 있지만 혜택이 제한될 수 있어요(단정하지 않음)
+    if (key === 'health_ins' && /병원|진료|치료|보험\s*(?:혜택|급여|카드|안\s*돼)|혜택/.test(q)) {
+      return `병원에 아예 못 가는 건 아니에요. 다만 건강보험료를 오래 밀리면 건강보험 혜택(급여)이 제한될 수 있어서, 공단이 내 주던 병원비까지 내가 내야 할 수 있어요. ${dl ? dl.text.replace(/^\d{4}년 /, '') + '까지 내거나, ' : ''}형편이 어려우면 ${contact || '국민건강보험공단(1577-1000)'}에 나눠 내기를 물어보세요.`;
     }
     // 3) 감옥·집 걱정: 이 문서의 실제 결과만
     if (Q.jail.test(q)) {
@@ -879,11 +979,16 @@
       const cost = /비용|돈은|얼마|무료|공짜/.test(q) ? (/무료/.test(String(local.summary) + local.ifIgnore + (local.ifIgnoreDetail || '')) ? ' 비용: 무료예요(문서에 적힌 대로).' : local.amount ? ` 비용: ${local.amount.text}예요.` : ' 비용은 문서에 적혀 있지 않아요.') : '';
       if (how.length) return how.slice(0, 2).join(' ') + cost;
       if (acc) return `문서에 적힌 계좌는 ${acc.text}예요. 예금주가 보낸 곳과 같은지 확인한 뒤 보내세요.`;
+      const ps = placeSentence(local);
+      if (ps) return `문서에는 이렇게 적혀 있어요: "${ps.replace(/[.\s]+$/, '')}." 헷갈리면 ${askThere}`;
       return `이 문서에는 어디에 내는지 적혀 있지 않아요. ${askThere}`;
     }
     if (Q.when.test(q)) return dl ? `${dl.label ? dl.label + ': ' : ''}${dl.text}${dl.time ? ' ' + dl.time : ''}이에요.${dl.note ? ' (' + dl.note + ')' : ''}` : local.relativeDeadline ? `${local.relativeDeadline.text}이에요. 서류를 받은 날을 적어 두세요.` : `이 문서에서 날짜를 찾지 못했어요. ${askThere}`;
     if (Q.much.test(q)) {
       if (!local.amount) return `이 문서에서 금액을 찾지 못했어요. ${askThere}`;
+      // 문서에 없는 경우(둘째·형제 할인 등)를 물으면: 적힌 금액만 말하고, 그 경우는 모른다고 해요
+      const other = (q.match(/둘째|셋째|형제|자매|다자녀|할인|감면|다른\s*(?:사람|아이|집)|(?:\S+)도\s*같은/) || [])[0];
+      if (other && !String(local.text || '').includes(other.replace(/도\s*같은$/, ''))) return `문서에 적힌 ${local.amount.label || '금액'}은 ${local.amount.text}${/[가-힣]$/.test(local.amount.text) && (local.amount.text.charCodeAt(local.amount.text.length - 1) - 0xac00) % 28 ? '이에요' : '예요'}. '${other.replace(/\s*같은$/, '')}'에 대한 말은 문서에 없어서 짐작해서 말하지 않을게요. ${askThere}`;
       const bd = arr(local.amountBreakdown).filter(b => b && b.text);
       return `${local.amount.label || '금액'}: ${local.amount.text}${bd.length ? ' (' + bd.map(b => `${b.label} ${b.text}`).join(', ') + ')' : ''}이에요.${local.amountNote && !bd.length ? ' ' + local.amountNote : ''}`;
     }
