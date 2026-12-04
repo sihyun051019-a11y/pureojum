@@ -1,0 +1,6 @@
+{
+  "name": "pureojum",
+  "private": true,
+  "description": "어려운 안내문을 쉬운 말로 풀어주는 AI 웹 서비스",
+  "scripts": { "test": "node --test test/engine.test.js" }
+}
