@@ -8,6 +8,8 @@
  * 4) 누르는 자리: 건너뛰기 링크·체크 칸이 44px 이상인지.
  * 4-1) 결과가 나오면 포커스가 결과 제목(#result-title)에 가는지.
  * 5) 소리로 듣기: 누르면 '그만 듣기'로 바뀌고, 다시 누르면 멈추는지(cancel), 느리게(0.7배)·보통 빠르기가 바뀌는지.
+ * 6) 새 흐름(일반인 평가 1차 반영): 사진 글 확인 단계(앞자리가 이상한 번호 표시), 빠른 질문 답이 화면 안에 보이고 포커스를 받는지,
+ *    '보내는 글 보기·고치기' 창(aria-modal), 글씨를 골라도 판이 열려 있는지. 각 화면에서 axe 도 돌려요.
  * 실행: python3 -m http.server 8765 를 켠 뒤
  *   AXE_PATH=/path/to/node_modules/axe-core/axe.min.js node test/a11y-check.js
  * (axe-core 는 저장소에 넣지 않았어요. npm i axe-core 로 받은 경로를 AXE_PATH 로 알려 주세요.)
@@ -251,6 +253,45 @@ async function axeRun(page) {
         await page.locator('button[data-fkey="rate-normal"]').click();
         await page.evaluate(() => localStorage.removeItem('pureojum:rate'));
       } else fails.push(`[소리 글씨${f}] 소리로 듣기 버튼이 없어요`);
+      await ctx.close();
+    }
+  }
+
+  /* ---------- 6) 새 흐름 ---------- */
+  if (!SKIP.has('flows')) {
+    for (const f of ['0', '3']) {
+      const ctx = await newCtx(browser, { font: f });
+      const page = await ctx.newPage();
+      watch(page, 'flows f' + f);
+      const tag = `[흐름 글씨${f}]`;
+      const axeHere = async name => { const v = await axeRun(page); runs++; if (v.length) { total += v.length; console.log(`\n${tag} ${name}: 위반 ${v.length}`); v.forEach(x => { console.log(`  - ${x.id} ${x.help}`); x.nodes.forEach(n => console.log('      ' + n)); }); } };
+      // 사진 글 확인 단계
+      await page.goto(BASE); await page.waitForTimeout(200);
+      await page.evaluate(() => window.PureoApp.showOcrCheck('상수도 단수 안내\n일시: 12월 15일 09:00 ~ 18:00\n문의: 상하수도사업소 01-860-0000'));
+      await page.waitForTimeout(200);
+      const oc = await page.evaluate(() => ({ shown: !document.getElementById('ocr-check').hidden, doubt: document.querySelectorAll('.ocr-num--doubt').length, focus: document.activeElement && document.activeElement.id }));
+      if (!oc.shown || !oc.doubt || oc.focus !== 'ocr-check') fails.push(`${tag} 사진 글 확인 단계가 안 보이거나 이상한 번호를 표시하지 않아요 ${JSON.stringify(oc)}`);
+      await axeHere('사진 글 확인');
+      // 글씨 크기 판: 골라도 열려 있어요
+      await page.click('#view-toggle'); await page.click('button[data-font="2"]');
+      if (!(await page.isVisible('#view-panel'))) fails.push(`${tag} 글씨를 고르자 판이 닫혔어요`);
+      await page.click('button[data-font="' + f + '"]'); await page.click('#view-close');
+      // 빠른 질문 답
+      const id = SAMPLES.includes('smish') ? 'smish' : SAMPLES[0];
+      await page.goto(urlOf(id)); await page.waitForTimeout(300);
+      await page.locator('.ask__quick button').first().click(); await page.waitForTimeout(400);
+      const an = await page.evaluate(() => { const a = document.getElementById('ask-answer'); const r = a.getBoundingClientRect(); return { text: a.textContent.length, focus: document.activeElement === a, inView: r.top >= 0 && r.top < innerHeight }; });
+      if (!an.text || !an.focus || !an.inView) fails.push(`${tag} 빠른 질문 답이 화면 안에 보이지 않거나 포커스가 없어요 ${JSON.stringify(an)}`);
+      await axeHere('빠른 질문 답');
+      // 보내는 글 보기·고치기 창
+      await page.goto(urlOf(SAMPLES.includes('fine') ? 'fine' : SAMPLES[0])); await page.waitForTimeout(300);
+      const mb = page.locator('[data-fkey="mask"]');
+      if (await mb.count()) {
+        await mb.click(); await page.waitForTimeout(150);
+        const md = await page.evaluate(() => { const d = document.getElementById('mask-dialog'); return { open: d.open, modal: d.getAttribute('aria-modal') }; });
+        if (!md.open || md.modal !== 'true') fails.push(`${tag} 보내는 글 창 ${JSON.stringify(md)}`);
+        await axeHere('보내는 글 창');
+      } else fails.push(`${tag} 결과 화면에 '보내는 글 보기·고치기' 버튼이 없어요`);
       await ctx.close();
     }
   }

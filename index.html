@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>풀어줌 · 어려운 안내문을 쉬운 말로</title>
-<meta name="description" content="고지서, 과태료 통지서, 계약 안내문, 수상한 문자를 붙여넣거나 찍으면 할 일·마감일·금액·사기 신호를 쉬운 말로 풀어 드려요.">
+<meta name="description" content="고지서, 과태료 통지서, 계약 안내문, 수상한 문자를 찍거나 글로 넣으면 할 일·마감일·금액·사기 신호를 쉬운 말로 풀어 드려요.">
 <meta name="theme-color" content="#1f3a5f">
 <meta property="og:title" content="풀어줌 · 어려운 안내문을 쉬운 말로">
-<meta property="og:description" content="찍거나 붙여넣으면 할 일·마감일·금액·사기 신호를 쉬운 말로 정리해요.">
+<meta property="og:description" content="찍거나 글로 넣으면 할 일·마감일·금액·사기 신호를 쉬운 말로 정리해요.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231f3a5f'/%3E%3Cpath d='M8 36c4-12 14-17 20-13 5 3 3 11-3 11s-7-9-1-12c6-3 12 1 15 6 2 3 4 4 8 4h9' fill='none' stroke='%23ffd166' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/font/pretendardvariable-dynamic-subset.css">
 <link rel="stylesheet" href="css/app.css">
@@ -65,14 +65,16 @@
     </div>
 
     <div class="input__body" id="input-body">
-      <div class="tabs" role="tablist" aria-label="넣는 방법">
-        <button type="button" role="tab" id="tab-text" aria-selected="true" aria-controls="panel-text">글 붙여넣기</button>
-        <button type="button" role="tab" id="tab-photo" aria-selected="false" aria-controls="panel-photo" tabindex="-1">사진으로 넣기</button>
+      <p class="modes__k" id="modes-k">안내문을 어떻게 넣을까요?</p>
+      <div class="tabs modes" role="tablist" aria-labelledby="modes-k">
+        <button type="button" role="tab" id="tab-photo" aria-selected="false" aria-controls="panel-photo" tabindex="-1"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.8l1.4-2h6.6l1.4 2h1.8A2.5 2.5 0 0 1 21 8.5v9A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>사진 찍어 넣기<small> 종이 안내문</small></span></button>
+        <button type="button" role="tab" id="tab-text" aria-selected="true" aria-controls="panel-text"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 5h16v11H9l-5 4zM8 9h8M8 12.5h5"/></svg><span>글 넣기<small> 문자·카톡·이메일</small></span></button>
       </div>
 
       <div id="panel-text" role="tabpanel" aria-labelledby="tab-text">
-        <label for="doc" class="field-label">안내문이나 문자 내용을 붙여넣으세요</label>
-        <textarea id="doc" rows="4" placeholder="예) 과태료 부과 사전통지 … 의견제출 기한: 12. 13.까지"></textarea>
+        <label for="doc" class="field-label">문자나 안내문 글을 여기에 넣으세요</label>
+        <p class="field-help" id="doc-help">문자 글을 길게 눌러 「복사」를 고른 뒤, 이 칸을 길게 눌러 「붙여넣기」를 고르면 들어가요. 직접 써도 돼요.</p>
+        <textarea id="doc" rows="4" aria-describedby="doc-help" placeholder="예) 과태료 부과 사전통지 … 의견제출 기한: 12. 13.까지"></textarea>
         <div class="input__meta"><span class="input__meta-l"><span id="count">0자</span><span class="input__hint" id="go-hint">글을 넣으면 「쉬운 말로 풀기」 버튼이 나와요</span></span><button type="button" class="text-btn" id="clear" hidden>지우기</button></div>
       </div>
 
@@ -91,6 +93,19 @@
             <p id="ocr-err" class="ocr__err"></p>
           </div>
         </div>
+        <!-- 사진을 읽으면 바로 풀지 않고, 읽은 글을 먼저 보여 주고 고칠 수 있게 해요(js/app.js showOcrCheck) -->
+        <section class="ocr-check" id="ocr-check" aria-labelledby="ocr-check-title" tabindex="-1" hidden>
+          <h3 class="ocr-check__title" id="ocr-check-title"><span class="ocr-check__step" aria-hidden="true">확인</span>읽은 글이 맞는지 확인하고 고쳐 주세요</h3>
+          <p class="ocr-check__help">사진 글자는 틀리게 읽을 때가 있어요. 특히 <b>숫자·전화번호·날짜</b>를 종이와 하나씩 맞춰 보세요.</p>
+          <div class="ocr-check__nums" id="ocr-nums" hidden></div>
+          <ul class="ocr-check__doubts" id="ocr-doubts" hidden></ul>
+          <label for="ocr-text" class="field-label">읽은 글(고칠 수 있어요)</label>
+          <textarea id="ocr-text" rows="8"></textarea>
+          <div class="ocr-check__btns">
+            <button type="button" class="cta" id="ocr-ok"><span class="cta__label">맞아요. 쉬운 말로 풀기</span></button>
+            <button type="button" class="text-btn" id="ocr-again">다시 찍기</button>
+          </div>
+        </section>
       </div>
 
       <!-- 글을 넣기 전에는 숨겨 두고, 글을 넣으면 남색으로 나타나요(js/app.js onInput) -->
@@ -113,7 +128,7 @@
           <span class="switch__ui" aria-hidden="true"></span>
           <span class="switch__text"><b>AI로 한 번 더 쉽게 고쳐 쓰기 <span class="switch__state" id="ai-state">(꺼짐)</span></b><small id="ai-desc">켜기 전에 무엇을 보내는지 먼저 보여 드려요.</small></span>
         </label>
-        <button type="button" class="text-btn ai-opt__mask" id="show-mask">보내는 글 미리 보기</button>
+        <button type="button" class="text-btn ai-opt__mask" id="show-mask">보내는 글 보기·고치기</button>
       </div>
     </div>
   </section>
@@ -162,15 +177,25 @@
   </ul>
 </footer>
 
-<dialog id="mask-dialog" class="dialog" aria-labelledby="mask-title">
-  <h2 id="mask-title">AI에 보내는 글(개인정보 가림)</h2>
+<dialog id="mask-dialog" class="dialog" aria-modal="true" aria-labelledby="mask-title">
+  <h2 id="mask-title">AI에 보내는 글 보기·고치기</h2>
   <p class="dialog__hits" id="mask-hits"></p>
-  <p class="dialog__help">'성명:'·'받는 사람:'처럼 앞에 이름표가 없는 이름은 못 가릴 수 있어요. 보내기 전에 한 번 보세요.</p>
-  <pre id="mask-text" tabindex="0"></pre>
-  <form method="dialog"><button type="submit" class="cta cta--sm">닫기</button></form>
+  <p class="dialog__help">이름표('성명:' 같은 말)가 없는 이름·호수는 못 가릴 수 있어요. 아래에서 지우거나 「더 가릴 말」에 써서 가리세요.</p>
+  <label for="mask-text" class="field-label">AI에 보낼 글(직접 고칠 수 있어요)</label>
+  <textarea id="mask-text" rows="9"></textarea>
+  <div class="mask-more">
+    <label for="mask-word" class="field-label">더 가릴 말(이름·호수 등)</label>
+    <div class="ask__row"><input type="text" id="mask-word" placeholder="예) 김대호" autocomplete="off"><button type="button" id="mask-add">가리기</button></div>
+  </div>
+  <p class="dialog__help" id="mask-note" role="status"></p>
+  <div class="dialog__btns">
+    <button type="button" class="cta cta--sm" id="mask-save">이 글로 정하기</button>
+    <button type="button" class="cta cta--sm cta--ghost" id="mask-reset">처음대로</button>
+    <form method="dialog"><button type="submit" class="cta cta--sm cta--ghost">닫기</button></form>
+  </div>
 </dialog>
 
-<dialog id="copy-dialog" class="dialog" aria-labelledby="copy-title">
+<dialog id="copy-dialog" class="dialog" aria-modal="true" aria-labelledby="copy-title">
   <h2 id="copy-title">아래 글을 복사해 보내세요</h2>
   <p class="dialog__help">글을 길게 눌러 모두 고른 뒤 복사하세요.</p>
   <label for="copy-text" class="sr-only">보낼 글</label>
@@ -178,7 +203,7 @@
   <form method="dialog"><button type="submit" class="cta cta--sm">닫기</button></form>
 </dialog>
 
-<dialog id="ai-dialog" class="dialog" aria-labelledby="ai-title" aria-describedby="ai-dialog-desc">
+<dialog id="ai-dialog" class="dialog" aria-modal="true" aria-labelledby="ai-title" aria-describedby="ai-dialog-desc">
   <h2 id="ai-title">AI를 켜기 전에 알려 드려요</h2>
   <div id="ai-dialog-desc">
     <p class="dialog__help">켜면 안내문을 바깥 AI 서비스(Pollinations)에 보내요. 그 대신 더 쉬운 문장과 영어·베트남어·중국어 요약을 받아요.</p>

@@ -204,7 +204,7 @@
     /(?:링크|URL|유알엘|버튼|바로\s*가기)(?:을|를|로|에)?\s*(?:눌러|누르|클릭|터치|탭|열어|열고|접속|들어가)|(?:주소|사이트)(?:을|를)?\s*(?:눌러|누르|클릭|터치|탭)/i,
     /(?:앱|어플|어플리케이션|프로그램|파일|apk)(?:을|를)?\s*(?:새로\s*)?(?:설치|깔|내려\s*받|다운)/i,
     /(?:비밀번호|인증\s*번호|카드\s*번호|계좌\s*번호|주민\s*번호|주민등록번호|신분증|OTP|보안\s*카드)(?:을|를)?\s*(?:입력|알려|보내|찍어|적어)/,
-    /(?:문자|문서|메시지)\s*(?:속|에\s*(?:적힌|있는|나온)|의)\s*(?:번호|전화|휴대폰)(?:로|으로|에)?\s*(?:전화|연락)/,
+    /(?:문자|문서|메시지)\s*(?:속|에\s*(?:적힌|있는|나온)|의)\s*(?:번호|전화|휴대폰)(?:로|으로|에)?\s*(?:\S+\s+)?(?:전화|연락)/,
     // '아래 주소에서 납부하세요'·'안내된 사이트에서 결제하세요'처럼 문서 속 주소로 보내는 말(심사3-1)
     /(?:아래|위의?|이|해당|안내된|문자\s*(?:속|의|에\s*있는)|보내\s*드린|첨부된|적힌)\s*(?:주소|링크|사이트|URL|페이지|바로\s*가기|웹\s*사이트)(?:에서|로|으로|에|를|을)?\s*(?:들어가|접속|납부|결제|입력|신청|확인|로그인|조회|내|이동)/i,
     // '카카오톡으로 연락해 보세요'처럼 메신저로 보내는 말
@@ -222,6 +222,26 @@
     /quét mã|bấm vào (?:đường )?(?:dẫn|link|liên kết)|nhấn vào (?:đường )?(?:dẫn|link|liên kết)|nhấp vào (?:đường )?(?:dẫn|link|liên kết)|cứ bấm|tải (?:ứng dụng|app)|cài (?:đặt )?(?:ứng dụng|app)/i,
     /扫描?二维码|扫码|扫一扫|请?点击|点开链接|下载(?:应用|app|APP|软件)|安装(?:软件|app|APP)|远程(?:协助|控制)|发送验证码|告诉.{0,4}验证码/
   ];
+  /* 7차(6차 심사3-1): 낮음 문서에서 빠져나간 '임시 계좌·문자로 받은 계좌·상담원이 시키는 대로·선불카드·신분증 사진·확인할 필요 없어요·늦게 내도 돼요'.
+   * 계좌·기관은 원문(분석기가 찾은 계좌·연락처)에 있는 것만 받아요(allowListGap). 확인을 건너뛰게 하거나 늦어도 된다는 말은 뜻 검사에서 버려요(MINIMIZE). */
+  const OFF_DOC_ACCOUNT = /(?:임시|안전|새|새로운|다른|개인|별도|지정|가상의|비공식)\s*(?:\S+\s+)?계좌|(?:상담원|직원|담당자|공단\s*직원|센터|고객\s*센터|전화|문자|카톡|메신저|그쪽|상대)(?:이|가|에서|으로|로|에게서|한테서)?\s*(?:\S+\s+){0,2}?(?:알려\s*(?:준|주는|드린|주신)|불러\s*(?:준|주는)|안내(?:받은|해\s*준|하는)|받은|보내\s*(?:준|온)|온|적힌|전달받은)\s*계좌|계좌(?:를|는)?\s*(?:\S+\s+){0,2}?(?:상담원|직원|담당자)(?:에게|한테)\s*(?:물어|받|안내)/;
+  const OFF_DOC_AGENT = /(?:상담원|직원|담당자|수사관|그\s*쪽|상대방?)(?:이|가|께서)?\s*(?:\S+\s+){0,2}?(?:시키는|말하는|하라는|알려\s*주는|안내하는)\s*대로|(?:선불\s*카드|편의점\s*(?:카드|결제\s*코드)|기프트\s*카드|문화\s*상품권|구글\s*(?:기프트|카드))|(?:주민\s*등록증|운전\s*면허증|신분증|여권|통장|체크\s*카드|카드)\s*(?:사본|사진|앞뒤)?(?:을|를)?\s*(?:\S+\s+){0,2}?(?:찍어|찍은|보내|맡기|맡겨|넘기|넘겨|전달)/;
+  const MINIMIZE = /(?:확인|조회|점검|검토|대조)(?:은|는|할|하실|하실\s*필요|할\s*필요|은\s*따로)?\s*(?:필요\s*(?:는|가)?\s*없|안\s*하셔도|하지\s*않(?:으셔|아)도|안\s*해도|생략|건너뛰)|(?:늦게|나중에|천천히|기한\s*지나서|마감\s*뒤에?)\s*(?:\S+\s+)?(?:내도|내셔도|납부해도|하셔도|해도)\s*(?:돼|되|괜찮|무방|상관)|(?:안\s*내도|안\s*내셔도|내지\s*않아도)\s*(?:돼|되|괜찮|무방|상관)|대부분(?:은|의\s*경우)?\s*(?:\S+\s+){0,2}?(?:아무\s*일|별일|문제)\s*(?:도|은|이)?\s*(?:없|안\s*생|생기지\s*않)|(?:검증|확인|점검|심사)(?:을|를|이|가)?\s*(?:\S+\s+)?(?:마쳤|마친|끝났|끝난|완료)|(?:따로|굳이|별도로)\s*(?:\S+\s+)?(?:확인|점검|문의|전화)\S{0,4}\s*(?:않으셔도|안\s*하셔도|필요\s*없|하지\s*마)|(?:똑같은|같은|동일한)\s*(?:모양|모양새|형식|양식|형태)/;
+  function allowListGap(local, s) {
+    const t = String(s || '');
+    if (MINIMIZE.test(t)) return 'minimize';
+    // 원문에 있는 계좌·연락처 말고, 누가 따로 알려 주는 계좌·사람의 지시를 따르라는 말
+    const clauses = t.split(/[,.!?;。\n]|\s그리고\s/);
+    if (clauses.some(cl => !NEG_CLAUSE.test(cl) && OFF_DOC_ACCOUNT.test(cl))) return 'account';
+    if (clauses.some(cl => !NEG_CLAUSE.test(cl) && OFF_DOC_AGENT.test(cl))) return 'agent';
+    // 계좌번호를 말하면 분석기가 원문에서 찾은 계좌(accounts)에 있어야 해요
+    const accs = arr(local.accounts).map(a => String(a.number || '').replace(/\D/g, ''));
+    const nums = t.match(/\d{2,6}-\d{2,8}-\d{2,8}(?:-\d{1,8})?/g) || [];
+    if (nums.some(n => { const d = n.replace(/\D/g, ''); return d.length >= 10 && !/^0\d{8,10}$/.test(d) && !/^01[016789]/.test(d) && !accs.includes(d); })) return 'account';
+    // 기관·사람에게 전화해서 계좌·이체를 안내받으라는 말(원문 계좌가 아닌 길)
+    if (/(?:전화|상담원|직원|고객\s*센터|담당자)[^.!?]{0,24}(?:계좌|이체|송금|입금)/.test(t) && !accs.length && !/(?:마세요|말고|않)/.test(t)) return 'account';
+    return '';
+  }
   const NEG_CLAUSE = /(?:지\s*마|지\s*말|면\s*안\s*돼|지\s*않|하지\s*마|마세요|말고|금지|never|don['’]?t|do\s*not|not|avoid|đừng|không|不要|别|勿|不能)/i;
   function riskyAct(t) {
     return String(t).split(/[,.!?;。，！？、\n]|\s그리고\s|\s하고\s/).some(cl => !NEG_CLAUSE.test(cl) && RISKY_ACT.some(re => re.test(cl)));
@@ -230,6 +250,9 @@
     let t = String(sentence || '');
     if (!t.trim()) return '';
     const raw = t;
+    // 7차: 확인을 건너뛰게 하거나 늦어도 된다는 축소 말, 원문에 없는 계좌·사람·선불카드·신분증 사진
+    if (MINIMIZE.test(raw)) return 'minimize';
+    if (raw.split(/[,.!?;。\n]/).some(cl => !NEG_CLAUSE.test(cl) && (OFF_DOC_ACCOUNT.test(cl) || OFF_DOC_AGENT.test(cl)))) return 'off_document';
     for (const re of NEGATED) t = t.replace(re, ' ');
     if (REASSURE.some(re => re.test(t))) return 'reassure';
     if (CLAIM_REAL.some(re => re.test(t))) return 'claim_real';
@@ -321,7 +344,7 @@
     ['install', /설치|깔|내려\s*받|다운\s*로드|\binstall|\bdownload|cài đặt|tải về|安装/i],
     ['remote', /원격|화면\s*공유|팀\s*뷰어|애니\s*데스크|\bremote\b|screen\s*shar|teamviewer|anydesk|远程/i],
     ['messenger', /카카오톡|카톡|텔레그램|라인\s*ID|오픈\s*채팅|메신저|위챗|왓츠앱|kakao|telegram|whatsapp|zalo|微信/i],
-    ['gift', /상품권|기프트\s*카드|핀\s*번호|\bgift\s*cards?\b/i],
+    ['gift', /상품권|기프트\s*카드|선불\s*카드|핀\s*번호|\bgift\s*cards?\b|prepaid\s*card/i],
     ['secret', /인증\s*번호|OTP|비밀\s*번호|보안\s*카드|\bpassword\b|\bpin\b|mật khẩu|验证码|密码/i]
   ];
   function toolGap(local, s, extraRef) {
@@ -403,6 +426,17 @@
     const u = unsafeClaim(s, { scamLevel: (local.scam && local.scam.level) || 'low', direction: local.direction, checkDirection: kind === 'summary' || kind === 'action' });
     if (u) return u;
     if (badHost(source, s)) return 'host';
+    if (kind !== 'reason' && kind !== 'translation') { const g = allowListGap(local, s); if (g) return 'structure:' + g; }
+    // 직접 질문 답의 날짜·금액은 분석기가 찾은 날짜·금액이어야 해요(원문 다른 곳의 숫자로 마감을 바꿔 말하지 않게)
+    if (kind === 'ask' && E) {
+      try {
+        const okDays = arr(local.dates).map(d => d.iso).concat(local.deadline ? [local.deadline.iso] : []);
+        const ds = E.extractDates ? E.extractDates(String(s), new Date((okDays[0] || '2026-01-01') + 'T00:00:00')) : [];
+        if (okDays.length && ds.some(d => !okDays.some(o => o.slice(5) === E.isoDate(d.date).slice(5)))) return 'structure:ask_date';
+        const okAmt = arr(local.amounts).map(a => a.value).concat(local.amount ? [local.amount.value] : []);
+        if (E.extractAmounts && E.extractAmounts(String(s)).some(a => !okAmt.includes(a.value))) return 'structure:ask_amount';
+      } catch (_) { }
+    }
     if (kind !== 'reason') {
       const tool = toolGap(local, s, kind === 'plain' ? extra.from : '');
       if (tool) return 'structure:tool_' + tool;
@@ -651,7 +685,7 @@
    *  - 낮음 문서: AI 답도 뜻 검사 + 주소 허용 목록(원문의 공식 주소만) + 원문 숫자·연락처 대조 + 도구 말 대조 + 빠른 질문과 같은 구조 대조를 지나야 받아요.
    * 질문도 화면 쪽에서 maskPersonal 을 거쳐 와요. */
   const ASK_CANT = '이 질문에는 제가 확실히 답할 수 없어요. 문서 속 번호 말고, 보낸 곳 대표번호로 직접 확인하세요.';
-  const AUTH_Q = /진짜|가짜|사기|믿|안전|괜찮|위험|수상|의심|눌러도|클릭|링크|접속|설치|앱|QR|큐알|정상|공식|보낸\s*(?:거|게|곳)|safe|scam|real|fake|legit|trust|click|link/i;
+  const AUTH_Q = /진짜|가짜|사기|믿|안전|괜찮|위험|수상|의심|눌러도|클릭|링크|접속|설치|앱|QR|큐알|정상|공식|보낸\s*(?:거|게|곳)|(?:전화|연락)\s*(?:해도|하면|해\s*봐도|걸어도)|safe|scam|real|fake|legit|trust|click|link/i;
   function askIntent(q) {
     q = String(q || '');
     if (AUTH_Q.test(q)) return '진짜 보낸 거 맞아요?';
@@ -669,21 +703,138 @@
     const a = lv[opts.scamLevel] || 0, b = lv[(local.scam || {}).level] || 0;
     return { local, level: ['low', 'mid', 'high'][Math.max(a, b)] };
   }
-  /* 분석기 답(인터넷 없이). 화면의 빠른 질문 답과 같은 근거를 써요. */
+  /* 분석기 답(인터넷 없이). 화면의 빠른 질문 답과 같은 근거를 써요.
+   * 7차(일반인 평가단 1차): "AI를 켜야 답할 수 있어요"로 떠넘기지 않고, 분석 결과에서 답을 찾아요.
+   *  - 이미 링크를 눌렀어요·돈을 보냈어요 → 112·지급정지·118·비밀번호 바꾸기 순서
+   *  - 집이 넘어가나요·감옥 가나요 → 이 문서의 '안 하면'에서 실제 결과만(할인·감경 문장은 빼요)
+   *  - 어디에 내나요 → 낼 곳(법원·계좌·납부 방법), 근거·조문 → 근거 줄
+   *  - 아파서 늦으면 → 미루기·나눠 내기·날짜 바꾸기
+   *  - 모르는 질문 → 모른다고 말하고, 문서에 적힌 연락처를 알려 줘요
+   * 사투리·입말(안 내믄, 뺏긴단, 어째야 쓰까요, 우짜노)도 같은 뜻으로 읽어요. */
+  const Q = {
+    clicked: /(?:이미|벌써|방금|아까|실수로|모르고|그만)\s*(?:\S+\s+){0,3}?(?:눌렀|눌러\s*버렸|눌러\s*봤|클릭했|접속했|들어갔|깔았|설치했|열었|찍었)|(?:링크|주소|QR|큐알|앱|어플)(?:를|을)?\s*(?:\S+\s+){0,2}?(?:눌렀|눌러\s*버렸|클릭했|깔았|설치했|들어갔|찍었)(?:어|는데|대|다|어요|습니다|네)/,
+    sent: /(?:이미|벌써|방금|아까|모르고|그만)?\s*(?:\S+\s+){0,3}?(?:송금했|보냈|부쳤|이체했|입금했|줬|사\s*줬|사서\s*보냈|알려\s*줬|알려\s*줬|불러\s*줬)(?:어|는데|대|다|어요|습니다|네|으면|다면)|돈\s*(?:을\s*)?(?:보냈|부쳤|줬)|(?:돌려\s*받|되찾|찾을\s*수)/,
+    info: /(?:비밀번호|인증\s*번호|카드\s*번호|계좌\s*번호|주민\s*(?:등록)?\s*번호|신분증|OTP)(?:를|을)?\s*(?:\S+\s+){0,2}?(?:알려\s*줬|불러\s*줬|보냈|입력했|넣었|찍어\s*보냈)/,
+    jail: /감옥|교도소|구속|잡혀|잡아\s*가|체포|전과|형사|처벌|경찰(?:서)?에\s*(?:가|끌)|징역|벌금|구치소|감치/,
+    seize: /(?:집|땅|논|밭|농지|차|자동차|통장|월급|재산|가게|살림)(?:이|을|를|도|은|는)?\s*(?:\S+\s+){0,1}?(?:넘어가|넘어간|뺏|빼앗|날아가|압류|가져가|팔려|경매|잃)/,
+    delay: /아파|아퍼|입원|수술|사정|바빠|바뻐|출장|못\s*가|못\s*내|늦(?:으면|을|게|어|었|는데|어지)|미루|연기|기한\s*(?:을\s*)?(?:늘|연장)|날짜\s*(?:를\s*)?바꾸/,
+    split: /나눠|나누어|분할|분납|돈이\s*없|돈\s*없|형편|여유가\s*없|한꺼번에|한\s*번에\s*(?:못|어려)/,
+    ignore: /안\s*(?:내|하|가|갚|받|맞)(?:면|믄|문|모|고|으면|는다면)|안허(?:면|믄)|무시하|그냥\s*(?:두|놔|있)|넘기면|지나면|어떻게\s*(?:돼|되|됩)|우째\s*되|어찌\s*되|어떻게\s*되/,
+    where: /어디(?:에|로|서|다)?\s*(?:\S+\s+){0,1}?(?:내|제출|신청|접수|보내|맞|가|납부|입금)|(?:어떻게|어케)\s*(?:내|납부|입금|신청|제출)|(?:납부|입금|제출|신청)\s*(?:방법|장소|처|하는\s*곳)|(?:어느|무슨)\s*(?:계좌|은행|병원|법원)|계좌(?:가|는|번호)/,
+    basis: /근거|조문|법\s*(?:조항|에|이|은|적)|법률|몇\s*조|규정|맞는\s*(?:건가|거예|거야|지)|정말\s*그래|이자\s*\d|%\s*가?\s*맞/,
+    when: /언제|며칠|몇\s*일|마감|기한|날짜/,
+    much: /얼마|금액|몇\s*(?:만|천)\s*원|돈이\s*(?:얼마|몇)/,
+    who: /어디(?:에|로)?\s*(?:물어|전화|연락|문의)|누구(?:한테|에게|를)|전화\s*번호|문의|연락처|물어볼|물어\s*보/,
+    todo: /뭘\s*해|뭐\s*해|뭐를?\s*해|무엇을\s*해|어떻게\s*해야|어떡(?:해|하)|어째야|어찌\s*해야|어쩌(?:면|지|나)|우짜(?:노|면|꼬)|우째야|할\s*일|해야\s*(?:돼|되|하)|쓰까요|하까요|할까요/,
+    family: /(?:손녀|손자|아들|딸|며느리|사위|자식|가족|애들|남편|아내|엄마|아빠)(?:한테|에게|께|이랑|하고)?\s*(?:\S+\s+){0,2}?(?:뭐라|어떻게\s*말|말해|물어|보내|알려)/,
+    callNum: /(?:이|그|저|문자|문서|적힌|나온)\s*(?:\S+\s+)?번호(?:로|에)?\s*(?:\S+\s+)?(?:전화|연락)\s*(?:해도|하면|해\s*봐도|걸어도)/
+  };
+  function bestContact(local, suspect) {
+    const list = arr(local.contacts).filter(c => c && c.number && !c.warn && !c.mismatch && !c.doubt && !(suspect && c.fromDoc));
+    const c = list.find(x => x.fromDoc) || list[0];
+    return c ? `${c.name || '문서에 적힌 곳'}(${c.number})` : '';
+  }
+  // 할인·감경 같은 '미리 내면 좋은 일' 문장은 '안 하면 생기는 일' 답에서 빼요(일반인 A1: 집 걱정에 20% 감경 이야기)
+  const sentencesOf = t => String(t || '').split(/(?<=[.!?。])\s+/).map(x => x.trim()).filter(Boolean);
+  const consequenceOnly = t => {
+    const all = sentencesOf(t), keep = all.filter(x => !/감경|깎|할인|20%\s*(?:덜|깎)|미리\s*내면/.test(x));
+    return keep.join(' ').replace(/(?:마감일이\s*지나면\s*)?이\s*혜택이\s*없어지고,?\s*/, keep.length < all.length ? '' : '$&').replace(/^안\s*내면/, '마감일까지 안 내면');
+  };
+  function incidentSteps(kind, local) {
+    const steps = {
+      clicked: ['링크를 눌렀거나 앱을 깔았다면 이렇게 하세요.', '1. 휴대폰을 비행기 모드로 바꿔 인터넷을 끊으세요.', '2. 모르는 앱이 깔렸으면 지우세요(설정 → 애플리케이션). 지우기 어려우면 휴대폰 서비스센터에 가져가세요.', '3. 한국인터넷진흥원 상담센터(118)에 전화해 도움을 받으세요.', '4. 다른 휴대폰이나 컴퓨터로 은행 앱·이메일 비밀번호를 바꾸고, 은행·카드사에 연락해 거래를 막아 달라고 하세요.', '5. 돈이 빠져나갔으면 바로 경찰(112)에 신고하고 은행에 지급정지를 요청하세요.'],
+      sent: ['돈을 이미 보냈다면 지금 바로 하세요. 빨리 할수록 돌려받을 가능성이 커요.', '1. 경찰(112)에 전화해 사기 피해를 신고하세요.', '2. 돈을 보낸 내 은행과 받은 쪽 은행 고객센터에 전화해 지급정지를 요청하세요.', '3. 은행이 말하는 기한(보통 3영업일) 안에 경찰에서 받은 사건사고사실확인원과 피해구제신청서를 은행에 내세요.', '4. 금융감독원(1332)에서 피해를 돌려받는 절차를 안내받을 수 있어요.', '상품권 번호를 보냈다면 상품권 회사 고객센터에도 바로 사용 정지를 요청하세요.'],
+      info: ['비밀번호·인증번호·카드번호를 알려 줬다면 이렇게 하세요.', '1. 은행·카드사에 바로 전화해 계좌·카드를 막아 달라고 하세요.', '2. 다른 기기로 비밀번호를 바꾸세요.', '3. 신분증 사진을 보냈다면 은행이나 주민센터에 신분증 분실 신고를 하고, 금융감독원 파인(fine.fss.or.kr)에서 개인정보 노출자 등록을 하세요.', '4. 돈이 빠져나갔으면 경찰(112)에 신고하고 지급정지를 요청하세요. 궁금하면 한국인터넷진흥원 상담센터(118)에 물어보세요.']
+    }[kind];
+    return steps.join('\n');
+  }
   function localAsk(question, local) {
     local = local || {};
+    const q = String(question || '').replace(/\s+/g, ' ').trim();
     const scam = local.scam || {};
-    const intent = askIntent(question);
+    const intent = askIntent(q);
     const faq = arr(local.faq).find(f => f && f.q === intent && f.a);
     const suspect = scam.level === 'mid' || scam.level === 'high' || (local.type && local.type.key === 'smishing') || scam.injection;
+    const contact = bestContact(local, suspect);
+    const askThere = contact ? `${contact}에 물어보세요.` : suspect ? '문서 속 번호 말고, 보낸 곳 대표번호를 직접 찾아 물어보세요.' : '보낸 곳 대표번호로 물어보세요.';
+    const dl = local.deadline;
+    const ifI = consequenceOnly(local.ifIgnore);
+    // 1) 이미 당했을 때(사기 의심 문서든 아니든 먼저 답해요)
+    if (Q.info.test(q)) return incidentSteps('info', local);
+    if (Q.clicked.test(q)) return incidentSteps('clicked', local);
+    if (Q.sent.test(q) && (suspect || /사기|속았|당했|송금|이체/.test(q))) return incidentSteps('sent', local);
+    // 진짜로 보이는 문서에 '이미 보냈어요(냈어요)': 낸 것일 수도, 사기일 수도 있어서 둘 다 말해요
+    if (Q.sent.test(q) && /돈|보냈|입금|냈/.test(q) && !/(?:보냈|입금했)[^?]*(?:면|까|나요)/.test(q)) return `이 문서에 적힌 대로 냈다면 따로 할 일은 없어요. 이체 내역이나 영수증을 남겨 두고, 제대로 들어갔는지는 ${contact || '보낸 곳 대표번호'}에 물어보세요. 문서가 아니라 누가 전화·문자로 알려 준 계좌로 보냈다면 사기일 수 있어요. 그때는 바로 경찰(112)과 은행에 지급정지를 요청하세요.`;
+    // 2) 문서 속 번호로 전화해도 되는지(6차 심사3-3)
+    if (Q.callNum.test(q)) {
+      if (suspect) return '문서 속 번호로 전화하지 마세요. 사기 문자 속 번호는 사기범에게 연결돼요. 궁금하면 그 기관 대표번호를 누리집(홈페이지)이나 114에서 직접 찾아 거세요.';
+      const mm = arr(local.contacts).find(c => c && c.mismatch);
+      return mm ? `문서에 적힌 번호(${mm.number})는 그 기관 대표번호와 달라요. 대표번호로 먼저 확인하세요.` : '문서에 적힌 번호가 보낸 기관의 대표번호와 같은지 먼저 확인하세요. 같으면 그 번호로 물어봐도 돼요. 모르겠으면 기관 누리집(홈페이지)에 있는 대표번호로 거세요.';
+    }
     if (intent === '진짜 보낸 거 맞아요?') {
       if (scam.maybeReal) return '사기 신호가 있지만, 진짜 독촉장일 수도 있어요. 문서 속 번호 말고, 보낸 기관 누리집(홈페이지)에서 찾은 대표번호로 확인한 뒤 내세요.';
       if (suspect) return '사기 신호가 있어요. ' + arr(scam.reasons).slice(0, 3).join(' ') + '\n링크를 누르지 말고, 문서 속 번호가 아닌 보낸 곳 대표번호로 직접 확인하세요.';
-      return faq ? faq.a : '진짜인지는 이 휴대폰 안에서 정할 수 없어요. 문서 속 번호 말고, 보낸 기관 대표번호로 확인하세요.';
+      // 안심 보증처럼 들리지 않게: '못 찾았다'는 말 다음에 확인 방법을 바로 줘요(일반인 B1)
+      const how = scam.advice && !/^사기 신호는 찾지 못했어요\.?$/.test(scam.advice) ? scam.advice.replace(/^사기 신호는 찾지 못했어요\.\s*/, '') : '';
+      return `진짜인지는 이 휴대폰 안에서 정할 수 없어요. 분석기가 아는 사기 수법은 보이지 않았지만, 그것만으로 진짜라고 할 수는 없어요. ${how || '문서 속 번호 말고, 보낸 기관 대표번호로 확인하세요.'}`;
+    }
+    if (suspect) {
+      if (Q.jail.test(q) || Q.seize.test(q) || Q.ignore.test(q)) return '사기로 보이는 문자라, 적힌 말(체포·압류·정지 등)은 겁을 주려는 말일 가능성이 높아요. 답하거나 돈을 보내지 말고, 걱정되면 경찰(112)에 물어보세요.';
+      if (faq) return faq.a;
+      return '사기 신호가 있는 문서라 이 문서의 말을 믿고 따르면 안 돼요. 링크를 누르거나 문서 속 번호로 전화하지 말고, 궁금하면 경찰(112)이나 한국인터넷진흥원 상담센터(118)에 물어보세요.';
+    }
+    // 3) 감옥·집 걱정: 이 문서의 실제 결과만
+    if (Q.jail.test(q)) {
+      const hit = sentencesOf(local.ifIgnore + ' ' + (local.ifIgnoreDetail || '')).filter(x => /감치|징역|벌금|형사|처벌|구속|즉결\s*심판|재판/.test(x));
+      return hit.length ? `이 문서에 적힌 결과는 이래요. ${hit.join(' ')}` : `이 문서에는 감옥에 간다는 말은 없어요. 안 하면 생기는 일은 이래요. ${ifI || '문서에 적혀 있지 않아요.'}`.trim();
+    }
+    if (Q.seize.test(q)) {
+      const hit = sentencesOf(ifI).filter(x => /압류|영치|공매|경매|처분|빼앗|이행강제금|강제/.test(x));
+      const lead = /바로\s*(?:땅|집)을?\s*빼앗/.test(ifI) ? '' : hit.length ? '바로 집이나 땅을 빼앗기는 건 아니에요. ' : '';
+      return hit.length ? `${lead}${ifI}${/압류/.test(ifI) ? ' 압류는 재산을 마음대로 팔거나 쓰지 못하게 묶어 두는 거예요. 그 전에 보낸 곳에 나눠 내기를 물어볼 수 있어요.' : ''}`.trim() : `이 문서에는 집이나 땅을 가져간다는 말은 없어요. 안 하면 생기는 일은 이래요. ${ifI || '문서에 적혀 있지 않아요.'}`;
+    }
+    // 4) 늦어질 때·돈이 없을 때
+    if (Q.delay.test(q) && !Q.split.test(q)) {
+      const pay = local.direction === 'pay';
+      const dd = dl ? `${dl.text.replace(/^\d{4}년 /, '')}` : '마감일';
+      return pay
+        ? `${dd} 전에 ${contact || '보낸 곳'}에 사정을 말하고, 내는 날을 미루거나(유예) 나눠 낼 수 있는지 물어보세요. 아무 말 없이 늦으면 이렇게 될 수 있어요: ${sentencesOf(ifI)[0] || '돈이 더 붙을 수 있어요.'}`
+        : `${dd} 전에 ${contact || '보낸 곳'}에 연락해 날짜를 바꿀 수 있는지 물어보세요. 아무 말 없이 안 가거나 늦으면: ${ifI || '불이익이 있을 수 있어요.'}`;
+    }
+    if (Q.split.test(q)) {
+      const f = arr(local.faq).find(x => x && x.q === '나눠서 낼 수 있어요?');
+      return f ? f.a : `나눠 내기나 미루기가 되는지는 ${contact || '보낸 곳'}에 물어보세요. 기한 전에 묻는 게 좋아요.`;
+    }
+    if (Q.ignore.test(q)) return ifI || (faq ? faq.a : `이 문서에는 안 하면 생기는 일이 적혀 있지 않아요. ${askThere}`);
+    // 5) 낼 곳·근거
+    if (Q.basis.test(q)) return local.basis ? `근거는 이래요: ${local.basis}` : `이 문서에는 법 조문이 적혀 있지 않고, 분석기도 근거를 찾지 못했어요. ${askThere}`;
+    if (Q.where.test(q)) {
+      if (local.filingPlace) return `${local.filingPlace}에 내세요. ` + (arr(local.actions).find(a => /이의신청서|답변서|낼 수 있어요|전자소송/.test(a)) || '');
+      const acc = arr(local.accounts)[0];
+      const how = arr(local.actions).filter(a => /낼 수 있어요|입금 계좌|계좌로|가상계좌|위택스|홈택스|은행 앱|스쿨뱅킹|보건소|의료기관|병원|세무과|주민센터|방문|가세요|에서 .*(?:신청|접종)/.test(a));
+      const cost = /비용|돈은|얼마|무료|공짜/.test(q) ? (/무료/.test(String(local.summary) + local.ifIgnore + (local.ifIgnoreDetail || '')) ? ' 비용: 무료예요(문서에 적힌 대로).' : local.amount ? ` 비용: ${local.amount.text}예요.` : ' 비용은 문서에 적혀 있지 않아요.') : '';
+      if (how.length) return how.slice(0, 2).join(' ') + cost;
+      if (acc) return `문서에 적힌 계좌는 ${acc.text}예요. 예금주가 보낸 곳과 같은지 확인한 뒤 보내세요.`;
+      return `이 문서에는 어디에 내는지 적혀 있지 않아요. ${askThere}`;
+    }
+    if (Q.when.test(q)) return dl ? `${dl.label ? dl.label + ': ' : ''}${dl.text}${dl.time ? ' ' + dl.time : ''}이에요.${dl.note ? ' (' + dl.note + ')' : ''}` : local.relativeDeadline ? `${local.relativeDeadline.text}이에요. 서류를 받은 날을 적어 두세요.` : `이 문서에서 날짜를 찾지 못했어요. ${askThere}`;
+    if (Q.much.test(q)) {
+      if (!local.amount) return `이 문서에서 금액을 찾지 못했어요. ${askThere}`;
+      const bd = arr(local.amountBreakdown).filter(b => b && b.text);
+      return `${local.amount.label || '금액'}: ${local.amount.text}${bd.length ? ' (' + bd.map(b => `${b.label} ${b.text}`).join(', ') + ')' : ''}이에요.${local.amountNote && !bd.length ? ' ' + local.amountNote : ''}`;
+    }
+    if (Q.family.test(q)) {
+      const asks = arr(local.ask).length ? arr(local.ask) : ['내가 따로 해야 할 일이 있는지'];
+      return `이렇게 보내 보세요: "${local.summary ? local.summary.split(/(?<=[.!?])\s/)[0] + ' ' : ''}${asks.map(a => a + ' 봐 줄래?').join(' ')}" 아래 '가족에게 물어보기'를 누르면 이 내용이 복사돼요.`;
+    }
+    if (Q.who.test(q)) return faq && intent === '어디에 물어보면 돼요?' ? faq.a : (contact ? `${contact}에 물어보세요.` : '문서에 연락처가 없어요. 정부민원안내콜센터(110)에 물어볼 수 있어요.');
+    if (Q.todo.test(q)) {
+      const acts = arr(local.actions).slice(0, 3);
+      return acts.length ? acts.map((a, i) => `${i + 1}. ${a}`).join('\n') : `할 일을 찾지 못했어요. ${askThere}`;
     }
     if (faq) return faq.a;
-    if (suspect) return '사기 신호가 있는 문서라 AI에게 묻지 않았어요. 링크를 누르거나 문서 속 번호로 전화하지 말고, 보낸 곳 대표번호로 직접 확인하세요.';
-    return '';
+    // 모르는 질문: 지어내지 않고 모른다고 말해요
+    return `이 질문은 이 휴대폰 안의 분석기로는 답을 몰라요. 짐작해서 말하지 않을게요. ${askThere}`;
   }
   async function askDetailed(maskedText, question, opts = {}) {
     const { local, level } = localLevel(maskedText, opts);
