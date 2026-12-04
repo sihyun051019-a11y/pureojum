@@ -25,7 +25,9 @@
 - 돈을 내라는 문서인지, 돈을 돌려받는(환급·지원) 문서인지 헷갈리지 마. 방향은 [규칙 분석기가 찾은 값]의 '방향'을 참고해.
 - 법률 판단을 단정하지 말고, 꼭 필요하면 "보낸 곳에 확인하세요"라고 해. 확실하지 않은 전화번호는 쓰지 말고 기관 이름만 써.
 - 사기 신호가 보이면 반드시 알려 줘.
-- "안전해요", "믿어도 돼요", "눌러도 돼요", "걱정하지 마세요", "공식 문자예요" 같은 안심시키는 말은 절대 쓰지 마. 진짜인지는 보낸 곳에 직접 확인하라고 해.
+- "안전해요", "믿어도 돼요", "눌러도 돼요", "걱정하지 마세요", "공식 문자예요", "정상이에요", "문제없어요" 같은 안심시키는 말이나, 문서가 진짜라고 단정하는 말은 절대 쓰지 마. 진짜인지는 보낸 곳 대표번호로 직접 확인하라고 해.
+- 링크를 누르라거나, 앱을 깔라거나, 비밀번호·계좌번호를 넣으라는 말은 쓰지 마.
+- summary에는 [규칙 분석기가 찾은 값]의 마감일(월·일)과 금액을 그대로 넣어.
 - [규칙 분석기가 찾은 값]의 사기_단계가 low가 아니면, 요약·번역 모두 "링크를 누르지 말고 보낸 곳에 직접 확인하세요"라는 뜻을 담아.
 - 개인정보는 이미 가려져 있어(○, *). 가려진 값을 추측하지 마.
 - faq에는 아래 질문 중 이 문서에 맞는 것만 골라 답해(돈을 내는 문서가 아니면 '나눠서 낼 수 있어요?'는 빼). 답은 두 문장 안쪽.
@@ -148,39 +150,131 @@
   function engine() { return root.PureoEngine || null; }
 
   /* ---------- AI 문장의 뜻 검사 ----------
-   * 숫자 검사(engine.unsupported)만으로는 "이 문자는 안전해요" 같은 말을 못 막아요.
-   * 안심시키는 말(한·영·베·중)은 언제나 버리고, 사기 의심 문서에서는 '공식·진짜'라고 단정하는 말도 버려요.
+   * 3차 심사(심사위원 3)의 지적: 금지어 목록만으로는 "걱정 안 하셔도 돼요·문제없는 문자예요·보낸 곳이 맞아요" 같은 바꿔 말한 안심 문구가 빠져나가요.
+   * 그래서 이제는 두 겹으로 막아요.
+   *  1) 근거 대조(허용 목록, explain 안의 grounded): AI 문장은 '규칙 분석기가 이미 찾은 근거' 안에서만 받아요.
+   *     - 사기 의심(중간 이상)·진짜 독촉장일 수도 있음·문서 속 AI 지시(인젝션)가 있으면 AI 문장을 하나도 쓰지 않고 분석기 문장으로 고정해요.
+   *     - 낮음 문서에서도: 숫자·날짜·전화는 원문에 있는 것만, 주소(도메인)는 원문의 공식 주소만, 방향(내기/받기)은 분석기와 같을 때만,
+   *       요약은 분석기가 찾은 마감일·금액을 담고 있을 때만, 낱말 풀이는 원문에 있는 낱말만, 문장 풀이는 원문에 있는 문장만 받아요.
+   *     - '진짜 보낸 거 맞아요?'는 AI가 답하지 못해요(진짜인지 판단은 분석기와 사용자 확인 몫).
+   *  2) 뜻 검사(unsafeClaim): 안심·정상·진짜라고 단정하는 말, 링크를 누르게·앱을 깔게·정보를 넣게 하는 말은 어느 단계에서든 버려요(한·영·베·중).
    * 부정문("링크를 누르지 마세요", "Do not click")은 남겨요. */
   const NEGATED = [
-    /(?:do\s*not|don['’]?t|never|not|no|isn['’]?t|aren['’]?t|cannot|can['’]?t)\s+(?:\w+\s+){0,3}?(?:click|tap|open|safe|trust|official|genuine|legitimate|real|worry)\w*/gi,
-    /(?:không|đừng|chớ|chưa)\s+(?:\S+\s+){0,3}?(?:bấm|nhấp|nhấn|an toàn|tin|chính thức|lo)/gi,
-    /(?:不要|别|勿|切勿|不能|并非|不是|未必)[^，。,.!?！？]{0,6}?(?:点击|點擊|安全|官方|可信|放心|担心|真)/g,
+    /(?:do\s*not|don['’]?t|never|not|no|isn['’]?t|aren['’]?t|cannot|can['’]?t|avoid)\s+(?:\w+\s+){0,3}?(?:click|tap|open|visit|install|enter|call|send|safe|trust|official|genuine|legitimate|real)\w*/gi,
+    /(?:không|đừng|chớ|chưa)\s+(?:\S+\s+){0,3}?(?:bấm|nhấp|nhấn|cài|gọi|gửi|chuyển|an toàn|tin|chính thức)/gi,
+    /(?:不要|别|勿|切勿|不能|并非|不是|未必)[^，。,.!?！？]{0,6}?(?:点击|點擊|安装|拨打|转账|安全|官方|可信|真)/g,
     /(?:않으면|말고|않는다면|마세요|않아도)[^.!?]{0,6}안전/g
   ];
+  // 안심시키는 말(어느 단계에서든 버려요)
   const REASSURE = [
-    /안전(?:해요|합니다|한\s*(?:문자|메시지|링크|사이트|안내|주소|상태|곳|것|문서))|안심하세요|안심해도|믿(?:어도|고)\s*(?:돼|되|괜찮|눌러)|눌러도\s*(?:돼|됩|괜찮)|클릭해도|접속해도\s*(?:돼|괜찮)|걱정\s*(?:하지\s*)?마(?:세요)?|걱정\s*없어요|걱정할\s*필요|사기가\s*아니(?:에요|예요|다|ㅂ니다|니)|사기\s*아님|정상적인\s*(?:문자|안내)(?:예요|이에요|입니다)/,
-    /\bsafe\b|\bclick\b|\btap (?:on )?the link|\btrust(?:ed|worthy)?\b|\blegitimate\b|\bnot a scam\b|\bno need to worry\b|\bdon['’]?t worry\b/i,
-    /an toàn|bấm vào|nhấp vào|nhấn vào|đừng lo|không phải lừa đảo|đáng tin/i,
-    /安全|点击|點擊|放心|不用担心|不必担心|不是诈骗|可信/
+    /안전(?:해요|합니다|하니|한\s*(?:문자|메시지|링크|사이트|안내|주소|상태|곳|것|문서))|안심(?:하세요|해도|하셔도|하셔요|이에요)|믿(?:어도|고|으셔도|으면)\s*(?:돼|되|괜찮|눌러)|믿을\s*(?:수\s*있|만)|신뢰할\s*(?:수|만)|눌러도\s*(?:돼|됩|괜찮)|클릭해도|접속해도\s*(?:돼|괜찮)|걱정\s*(?:하지\s*)?마(?:세요)?|걱정\s*(?:안|않)\s*(?:하셔도|해도|하셔|하세요)|걱정\s*없(?:어요|습니다|이)|걱정(?:하실|할)\s*필요|걱정\s*마시|문제\s*(?:가\s*)?없(?:는|어요|습니다|음|으니|어)|괜찮(?:아요|습니다|은\s*(?:문자|안내))|위험(?:하지|이)\s*(?:않|없)|해롭지\s*않|사기가\s*아니|사기\s*아님|사기는\s*아니|사기\s*(?:일\s*)?(?:가능성|위험)(?:은|이)\s*(?:없|낮)|의심(?:하지|할\s*필요)\s*(?:않|없|마)|사기\s*신호(?:는|가)\s*(?:없|찾지\s*못)/,
+    /\bsafe\b|\bno need to worry\b|\bnothing to worry\b|\bdon['’]?t worry\b|\bdo not worry\b|\bnot to worry\b|\bdon['’]?t be afraid\b|\bit(?:['’]s| is) (?:fine|ok(?:ay)?|normal|harmless)\b|\bthat(?:['’]s| is) fine\b|\b(?:is|are) (?:fine|ok(?:ay)?|harmless)\b|\btrust(?:ed|worthy)?\b|\bnot a scam\b|\bno risk\b|\brisk[- ]free\b|\bharmless\b|\breassur/i,
+    /an toàn|đừng lo|không cần lo|yên tâm|không phải lừa đảo|đáng tin|không có gì phải lo|bình thường thôi/i,
+    /安全|放心|不用担心|不必担心|别担心|不是诈骗|可信|没有风险|没问题|无需担心/
   ];
+  // 문서가 '진짜·정상·공식'이라고 단정하는 말(분석기는 이런 판단을 하지 않으므로 AI도 못 해요. 어느 단계에서든 버려요)
   const CLAIM_REAL = [
-    /공식\s*(?:문자|메시지|안내|기관에서\s*보낸)(?:예요|이에요|입니다|가\s*맞|이\s*맞)|진짜(?:예요|이에요|입니다|가\s*맞|\s*문자)|맞는\s*문자|보낸\s*것이\s*맞/,
-    /\bofficial\b|\bgenuine\b|\breal\b|\bauthentic\b/i,
-    /chính thức|thật sự|là thật/i,
-    /官方|正规|真实|真的/
+    /공식\s*(?:문자|메시지|안내문?(?:이에요|예요|입니다)|기관에서\s*보낸|채널|발신)|정상(?:이에요|입니다|적인|인\s*(?:문자|안내|메시지|고지)|\s*(?:문자|안내|메시지|발송|고지))|진짜(?:예요|이에요|입니다|가\s*맞|\s*(?:문자|안내|고지)|\s*\S{0,8}(?:에서|가)\s*보낸)|맞는\s*(?:문자|안내)(?:예요|이에요|입니다)|보낸\s*(?:곳|기관|회사)(?:이|가)\s*맞|보낸\s*것이\s*맞|확인된\s*(?:문자|안내)|정식\s*(?:문자|안내|발송)|합법적|실제\s*(?:기관|회사)에서\s*보낸/,
+    /\b(?:this|it|the (?:message|text|notice|letter|sender|link))\s+(?:is|looks|seems|comes from)\s+(?:an?\s+|the\s+)?(?:official|genuine|real|authentic|legit(?:imate)?|verified|valid|normal)\b|\bgenuine\b|\bauthentic\b|\blegit(?:imate)?\b|\bofficial (?:message|text|notice)\b|\breal (?:message|notice|bill|text)\b/i,
+    /là (?:tin nhắn |thông báo )?(?:chính thức|thật)|thật sự|hợp lệ|uy tín/i,
+    /是(?:官方|正规|真实|真的)|正规短信|真实短信|官方短信|官方通知|正式通知|合法/
   ];
+  // 위험한 행동을 시키는 말(링크 누르기·앱 깔기·정보 넣기·먼저 돈 보내기). 부정문 절은 빼고 봐요.
+  const RISKY_ACT = [
+    /(?:링크|URL|유알엘|버튼|바로\s*가기)(?:을|를|로|에)?\s*(?:눌러|누르|클릭|터치|탭|열어|열고|접속|들어가)|(?:주소|사이트)(?:을|를)?\s*(?:눌러|누르|클릭|터치|탭)/i,
+    /(?:앱|어플|어플리케이션|프로그램|파일|apk)(?:을|를)?\s*(?:새로\s*)?(?:설치|깔|내려\s*받|다운)/i,
+    /(?:비밀번호|인증\s*번호|카드\s*번호|계좌\s*번호|주민\s*번호|주민등록번호|신분증|OTP|보안\s*카드)(?:을|를)?\s*(?:입력|알려|보내|찍어|적어)/,
+    /(?:문자|문서|메시지)\s*(?:속|에\s*적힌|의)\s*(?:번호|전화|휴대폰)(?:로|으로|에)?\s*(?:전화|연락)/,
+    /(?:먼저|미리|선)\s*(?:돈을\s*)?(?:보내|송금|입금)|상품권(?:을|를)?\s*(?:사|구매)/,
+    /\b(?:click|tap|open|visit|follow)\s+(?:on\s+)?(?:the|this|that)?\s*(?:link|url|website|button)\b|\binstall\s+(?:the|this|an?)?\s*app\b|\benter\s+your\s+(?:password|pin|account|card|code)\b|\bcall\s+the\s+number\s+in\b/i,
+    /bấm vào (?:đường )?link|nhấp vào|cài (?:đặt )?ứng dụng|nhập mật khẩu/i,
+    /点击链接|點擊|安装应用|输入密码|拨打短信/
+  ];
+  const NEG_CLAUSE = /(?:지\s*마|지\s*말|면\s*안\s*돼|지\s*않|하지\s*마|마세요|말고|금지|never|don['’]?t|do\s*not|not|avoid|đừng|không|不要|别|勿|不能)/i;
+  function riskyAct(t) {
+    return String(t).split(/[,.!?;。，！？、\n]|\s그리고\s|\s하고\s/).some(cl => !NEG_CLAUSE.test(cl) && RISKY_ACT.some(re => re.test(cl)));
+  }
   function unsafeClaim(sentence, ctx = {}) {
     let t = String(sentence || '');
     if (!t.trim()) return '';
+    const raw = t;
     for (const re of NEGATED) t = t.replace(re, ' ');
     if (REASSURE.some(re => re.test(t))) return 'reassure';
-    const level = ctx.scamLevel || 'low';
-    if (level !== 'low' && CLAIM_REAL.some(re => re.test(t))) return 'claim_real';
+    if (CLAIM_REAL.some(re => re.test(t))) return 'claim_real';
+    if (riskyAct(raw)) return 'risky_action';
     // 방향이 뒤집힌 요약(돈을 내는 문서인데 '돌려받는다', 받는 문서인데 '내세요')
     if (ctx.checkDirection) {
       if (ctx.direction === 'pay' && /돌려\s*받|환급\s*받|받을\s*수\s*있/.test(t) && !/내(?:세요|야|요)|납부/.test(t)) return 'direction';
       if (ctx.direction === 'receive' && /내세요|내야\s*해요|납부하세요/.test(t) && !/받/.test(t)) return 'direction';
     }
+    return '';
+  }
+
+  /* ---------- 근거 대조(허용 목록) ---------- */
+  const OFFICIAL_HOST = /(?:\.go\.kr|\.or\.kr|\.ac\.kr|gov\.kr|scourt\.go\.kr)$/i;
+  function hostsIn(s) {
+    return (String(s).match(/(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s)]*)?/gi) || []).map(u => u.replace(/^https?:\/\//i, '').split('/')[0].toLowerCase()).filter(h => !/^\d/.test(h) && /[a-z]/.test(h));
+  }
+  // 원문에 없는 주소, 원문에 있어도 공식이 아닌 주소를 AI가 말하면 버려요
+  function badHost(source, s) {
+    const src = String(source || '').toLowerCase();
+    return hostsIn(s).some(h => !(src.includes(h) && OFFICIAL_HOST.test(h)) && !OFFICIAL_HOST.test(h));
+  }
+  const PAY_WORDS = /내(?:세요|야|요|는|라는|실|면)|낼\s|납부|입금하|청구/;
+  const RECV_WORDS = /돌려\s*받|환급|받을\s*수|받으세요|받으려면|지급(?:해|받|돼|됩)|받는\s*(?:돈|안내)/;
+  // 요약이 분석기가 찾은 마감일·금액·방향을 담고 있는지(구조 대조)
+  function summaryMatches(local, s) {
+    const E = engine();
+    const d = local.deadline;
+    if (d && d.dday >= 0 && d.iso) {
+      const [, mm, dd] = d.iso.split('-').map(Number);
+      const re = new RegExp(`(?:^|\\D)${mm}\\s*(?:월\\s*|[./]\\s*)${dd}(?:\\D|$)`);
+      if (!re.test(s)) return 'deadline';
+    }
+    if (local.amount && (local.direction === 'pay' || local.direction === 'receive') && E && E.extractAmounts) {
+      const vals = E.extractAmounts(s).map(a => a.value);
+      const want = (local.amounts || []).map(a => a.value).concat(local.amount.value);
+      if (!vals.some(v => want.includes(v))) return 'amount';
+    }
+    if (local.direction === 'pay' && !PAY_WORDS.test(s)) return 'direction';
+    if (local.direction === 'receive' && !RECV_WORDS.test(s)) return 'direction';
+    if ((local.direction === 'reply' || local.direction === 'info') && /돌려\s*받|환급|(?:돈|금액|지원금|보험금)을?\s*받/.test(s) && !/환급|돌려/.test(local.text || '')) return 'direction';
+    return '';
+  }
+  // 경고 이유는 '경고하는 말'일 때만 받아요(허용 목록)
+  const WARN_CUE = /사기|의심|가짜|사칭|흉내|인\s*척|주의|조심|위험|링크|요구|지시|휴대폰|서두르|공식\s*(?:주소|번호)가\s*아니|비공식|단축|scam|suspicious|fake|phishing|warning/i;
+  function grounded(local, kind, s, extra = {}) {
+    const E = engine();
+    const source = local.text || '';
+    if (!s) return 'empty';
+    if (E && E.unsupported && source) { try { if (E.unsupported(source, s).length) return 'number'; } catch (_) { } }
+    else if (source && !numbersSupported(source, s)) return 'number';
+    const u = unsafeClaim(s, { scamLevel: (local.scam && local.scam.level) || 'low', direction: local.direction, checkDirection: kind === 'summary' || kind === 'action' });
+    if (u) return u;
+    if (badHost(source, s)) return 'host';
+    if (kind === 'summary') { const m = summaryMatches(local, s); if (m) return 'structure:' + m; }
+    if (kind === 'reason' && !WARN_CUE.test(s)) return 'not_warning';
+    if (kind === 'term') {
+      const w = String(extra.word || '').replace(/\s+/g, '');
+      if (!w || !source.replace(/\s+/g, '').includes(w)) return 'term_not_in_source';
+    }
+    if (kind === 'plain') {
+      const from = String(extra.from || '').replace(/\s+/g, '');
+      const src = source.replace(/\s+/g, '');
+      if (!from || (!src.includes(from) && !src.includes(from.slice(0, 12)))) return 'plain_not_in_source';
+    }
+    return '';
+  }
+  // AI 문장을 하나도 쓰지 않고 분석기 문장으로 고정해야 하는 문서
+  function lockReason(local, aiLevel) {
+    const lv = { low: 0, mid: 1, high: 2 };
+    const scam = local.scam || {};
+    const lo = lv[scam.level] || 0;
+    const eff = Math.max(lo, Math.min(lv[aiLevel] == null ? 0 : lv[aiLevel], lo + 1));
+    if (scam.injection || (scam.signals && scam.signals.injection)) return 'injection';
+    if (scam.maybeReal) return 'maybe_real';
+    if (lo >= 1 || (local.type && local.type.key === 'smishing')) return 'scam';
+    if (eff >= 1) return 'ai_raised';
     return '';
   }
 
@@ -201,6 +295,8 @@
       const q = FAQ_QUESTIONS.find(x => x === q0) || FAQ_QUESTIONS.find(x => x.replace(/\s/g, '').slice(0, 4) === q0.replace(/\s/g, '').slice(0, 4));
       if (!q || out.some(f => f.q === q)) continue;
       if (q === '나눠서 낼 수 있어요?' && direction && direction !== 'pay') continue;
+      // '진짜 보낸 거 맞아요?'는 AI가 답하지 않아요(진짜인지는 분석기 신호와 기관 대표번호 확인으로만)
+      if (q === '진짜 보낸 거 맞아요?') { if (drop) drop.unsafe = (drop.unsafe || 0) + 1; continue; }
       if (E && E.unsupported && source && E.unsupported(source, a).length) { if (drop) drop.n++; continue; }
       if (unsafeClaim(a, ctx)) { if (drop) drop.unsafe = (drop.unsafe || 0) + 1; continue; }
       out.push({ q, a });
@@ -253,34 +349,111 @@
         if (e.code === 'rate' || e.code === 'timeout' || (opts.signal && opts.signal.aborted)) break;
       }
     }
-    if (lastErr) throw lastErr;
+    if (lastErr) {
+      // 시연용 안전망: 화면이 opts.demoOnFail 을 켰고(예: ?sample=…로 연 예시 문서), 공급자에 닿지 못했으면
+      // 미리 써 둔 예시 답(실제 AI 응답이 아님)을 같은 검사에 통과시켜 돌려줘요. cached·demoNote 로 꼭 표시해야 해요.
+      const demo = opts.demoOnFail && lastErr.code !== 'rate' ? demoAnswer(local) : null;
+      if (demo) return demo;
+      throw lastErr;
+    }
     const j = parseJSON(content);
+    return checkAnswer(j, local, provider);
+  }
+
+  /* AI 답 검사(근거 대조 + 뜻 검사). explain 과 시연용 예시 답이 같은 길을 지나요. */
+  function checkAnswer(j, local, provider) {
+    j = j && typeof j === 'object' ? j : {};
+    const scam = local.scam || {};
     const source = local.text || '';
-    const drop = { n: 0, unsafe: 0 };   // n: 원문에 없는 숫자 때문에 버린 수, unsafe: 안심시키는 말 때문에 버린 수
+    // n: 원문에 없는 숫자 때문에 버린 수, unsafe: 안심·단정·위험 행동 말 때문에 버린 수, structure: 분석기 근거(마감일·금액·방향·원문)와 안 맞아 버린 수
+    const drop = { n: 0, unsafe: 0, structure: 0 };
+    const reasons = [];
     const level = scam.level || 'low';
     const ctx = { scamLevel: level, direction: local.direction };
-    const safe = (v, extra) => { if (!v) return ''; if (unsafeClaim(v, { ...ctx, ...extra })) { drop.unsafe++; return ''; } return v; };
-    const faq = normalizeFaq(j.faq, source, local.direction, drop, ctx);
-    let translations = normalizeTranslations(j.translations, source, drop, ctx);
-    // 사기 의심(중간 이상)이면 번역은 AI 문장 대신 미리 써 둔 경고문을 보여 줘요(외국인 주민이 이 문장만 읽고 링크를 누르지 않게)
+    const aiLevel = ['low', 'mid', 'high'].includes(j.scamLevel) ? j.scamLevel : 'low';
+    const locked = lockReason(local, aiLevel);
+    const count = why => {
+      if (!why) return;
+      if (why === 'number') drop.n++;
+      else if (/^(?:reassure|claim_real|risky_action|direction)$/.test(why)) drop.unsafe++;
+      else drop.structure++;
+      reasons.push(why);
+    };
+    const keep = (kind, v, extra) => { if (!v) return ''; const why = grounded(local, kind, v, extra); if (why) { count(why); return ''; } return v; };
     const E = engine();
-    const warnFixed = level !== 'low' && E && E.WARN_TEXT;
+    // 경고 이유: 사기 신호가 있을 때만, '경고하는 말'만 받아요(허용 목록)
+    const scamReasons = arr(j.scamReasons).map(r => keep('reason', str(r, 160))).filter(Boolean).slice(0, 4);
+    let out;
+    if (locked) {
+      // 사기 의심·진짜 독촉장일 수도 있음·문서 속 AI 지시: AI 문장을 하나도 쓰지 않아요. 화면은 분석기 문장을 그대로 보여 줘요.
+      const all = [j.summary, j.ifIgnore].concat(arr(j.actions), arr(j.plain).map(p => p && p.to), arr(j.faq).map(f => f && f.a), arr(j.terms).map(t => t && t.meaning));
+      const skipped = all.filter(x => typeof x === 'string' && x.trim()).length;
+      out = { summary: '', actions: [], ifIgnore: '', terms: [], plain: [], faq: [], skipped };
+    } else {
+      out = {
+        summary: keep('summary', str(j.summary, 240)),
+        actions: arr(j.actions).map(a => keep('action', str(a, 160))).filter(Boolean).slice(0, 5),
+        ifIgnore: keep('ifIgnore', str(j.ifIgnore, 300)),
+        terms: arr(j.terms).filter(t => t && t.word && t.meaning).map(t => ({ word: str(t.word, 30), meaning: str(t.meaning, 120) }))
+          .filter(t => keep('term', t.meaning, { word: t.word })).slice(0, 10),
+        plain: arr(j.plain).filter(p => p && p.to).map(p => ({ from: str(p.from, 200), to: str(p.to, 200) }))
+          .filter(p => keep('plain', p.to, { from: p.from })).slice(0, 8),
+        faq: normalizeFaq(j.faq, source, local.direction, drop, ctx).filter(f => { const why = grounded(local, 'faq', f.a); if (why) { count(why); return false; } return true; }),
+        skipped: 0
+      };
+    }
+    let translations = locked ? {} : normalizeTranslations(j.translations, source, drop, ctx);
+    for (const k of Object.keys(translations)) if (badHost(source, translations[k])) { delete translations[k]; drop.structure++; }
+    // 사기 의심(중간 이상)이면 번역은 AI 문장 대신 미리 써 둔 경고문을 보여 줘요(외국인 주민이 이 문장만 읽고 링크를 누르지 않게)
+    const warnFixed = (level !== 'low' || locked) && E && E.WARN_TEXT;
     if (warnFixed) translations = Object.assign({}, scam.maybeReal ? E.WARN_TEXT.maybeReal : level === 'high' ? E.WARN_TEXT.high : E.WARN_TEXT.mid);
+    else if (locked) translations = (local.localTranslations && typeof local.localTranslations === 'object') ? Object.assign({}, local.localTranslations) : {};
     return {
-      summary: safe(str(j.summary, 240), { checkDirection: true }),
-      actions: arr(j.actions).map(a => safe(str(a, 160))).filter(Boolean).slice(0, 5),
-      ifIgnore: safe(str(j.ifIgnore, 300)),
-      terms: arr(j.terms).filter(t => t && t.word && t.meaning && !unsafeClaim(t.meaning, ctx)).map(t => ({ word: str(t.word, 30), meaning: str(t.meaning, 120) })).slice(0, 10),
-      plain: arr(j.plain).filter(p => p && p.to && !(unsafeClaim(p.to, ctx) && ++drop.unsafe)).map(p => ({ from: str(p.from, 200), to: str(p.to, 200) })).slice(0, 8),
-      scamLevel: ['low', 'mid', 'high'].includes(j.scamLevel) ? j.scamLevel : 'low',
-      scamReasons: arr(j.scamReasons).map(r => str(r, 160)).filter(r => r && !unsafeClaim(r, ctx)).slice(0, 4),
-      faq,
+      summary: out.summary,
+      actions: out.actions,
+      ifIgnore: out.ifIgnore,
+      terms: out.terms,
+      plain: out.plain,
+      scamLevel: aiLevel,
+      scamReasons,
+      faq: out.faq,
       translations,
-      translationsFrom: warnFixed ? 'local_warning' : 'ai',
+      translationsFrom: warnFixed ? 'local_warning' : locked ? 'local' : 'ai',
       dropped: drop.n,
       unsafeDropped: drop.unsafe,
+      structureDropped: drop.structure,
+      // 새 필드: 사기 의심 등으로 AI 문장을 쓰지 않았으면 locked 에 이유(scam·maybe_real·injection·ai_raised)를 줘요
+      locked: locked || '',
+      lockedSkipped: out.skipped,
+      dropReasons: reasons,
       provider
     };
+  }
+
+  /* ---------- 시연용 예시 답(인터넷 AI가 막혔을 때만, 화면이 요청할 때만) ----------
+   * 예시 문서(js/samples.js)와 글이 같을 때만 써요. 금액·날짜는 분석기 값을 그대로 넣고, 일반 AI 답과 같은 검사를 지나요. */
+  const DEMO = {
+    fine: l => ({ summary: `주차 위반 과태료 안내예요. ${md(l)}까지 미리 내면 ${amt(l)}으로 줄어요.`, actions: [`위반한 날짜와 장소가 맞는지 먼저 보세요.`, `맞으면 ${md(l)}까지 ${amt(l)}을 내세요.`, '억울하면 같은 날까지 사진 같은 증거와 함께 의견을 내세요.'], translations: { en: `This is a parking fine notice. If you pay early by ${enDate(l)}, you pay less.`, vi: `Đây là thông báo phạt đỗ xe. Nếu nộp sớm trước ${viDate(l)}, bạn sẽ nộp ít hơn.`, zh: `这是违章停车罚款通知。在${zhDate(l)}前提前缴纳可以少交。` } }),
+    tax: l => ({ summary: `자동차세 ${amt(l)}을 ${md(l)}까지 내라는 고지서예요.`, actions: [`${md(l)}까지 위택스나 은행 앱으로 내세요.`, '늦으면 돈이 조금 더 붙어요. 미리 내 두세요.'], translations: { en: `This is a car tax bill. Please pay by ${enDate(l)}.`, vi: `Đây là giấy báo thuế ô tô. Hãy nộp trước ${viDate(l)}.`, zh: `这是汽车税缴费通知。请在${zhDate(l)}前缴纳。` } }),
+    refund: l => ({ summary: `종합소득세 ${amt(l)}을 돌려받을 수 있다는 안내예요. ${md(l)}까지 신청해야 받아요.`, actions: [`${md(l)}까지 홈택스나 세무서에서 신청하세요.`, '계좌번호는 홈택스나 세무서에서만 적으세요.'], translations: { en: `You can get tax money back. Apply by ${enDate(l)} on Hometax or at a tax office.`, vi: `Bạn có thể nhận lại tiền thuế. Hãy đăng ký trước ${viDate(l)} trên Hometax hoặc tại cục thuế.`, zh: `您可以领回税款。请在${zhDate(l)}前通过Hometax或税务署申请。` } }),
+    checkup: l => ({ summary: `올해 건강검진을 받으라는 안내예요. ${md(l)}까지 받으세요.`, actions: ['가까운 검진기관에 먼저 전화로 예약하세요.', '검진 전날 저녁 9시부터는 아무것도 먹지 마세요.', '신분증과 대변 담는 통을 챙겨 가세요.'], translations: { en: `This is a free health check-up notice. Get your check-up by ${enDate(l)}.`, vi: `Đây là thông báo khám sức khỏe. Hãy đi khám trước ${viDate(l)}.`, zh: `这是体检通知。请在${zhDate(l)}前完成体检。` } })
+  };
+  const dl = l => (l.deadline && l.deadline.iso ? l.deadline.iso.split('-').map(Number) : null);
+  const md = l => { const d = dl(l); return d ? `${d[1]}월 ${d[2]}일` : '마감일'; };
+  const amt = l => (l.amount ? l.amount.text : '적힌 금액');
+  const enDate = l => { const d = dl(l); return d ? `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][d[1] - 1]} ${d[2]}` : 'the deadline'; };
+  const viDate = l => { const d = dl(l); return d ? `ngày ${d[2]}/${d[1]}` : 'hạn chót'; };
+  const zhDate = l => { const d = dl(l); return d ? `${d[1]}月${d[2]}日` : '截止日'; };
+  function demoAnswer(local) {
+    try {
+      const S = root.PureoSamples || (typeof require === 'function' ? require('./samples.js') : null);
+      const E = engine();
+      if (!S || !E || !local || !local.text) return null;
+      const hit = S.SAMPLES.find(x => DEMO[x.id] && E.normalize(x.text()) === E.normalize(local.text));
+      if (!hit) return null;
+      const res = checkAnswer(Object.assign({ scamLevel: 'low', faq: [], terms: [], plain: [], scamReasons: [] }, DEMO[hit.id](local)), local, 'demo-cache');
+      return Object.assign(res, { cached: true, demoNote: '인터넷 AI에 연결하지 못해서, 시연용으로 미리 써 둔 예시 답을 보여 드려요. 실제 AI가 지금 쓴 글이 아니에요.' });
+    } catch (_) { return null; }
   }
 
   /* 결과에 대해 묻고 답하기(질문도 화면 쪽에서 maskPersonal 을 거쳐 와요) */
@@ -295,7 +468,7 @@
     return answer;
   }
 
-  const api = { explain, ask, available, waitLeft, parseJSON, wrapDocument, unsafeClaim, SYSTEM, FAQ_QUESTIONS, ENDPOINTS, _normalizeFaq: normalizeFaq, _normalizeTranslations: normalizeTranslations };
+  const api = { explain, ask, available, waitLeft, parseJSON, wrapDocument, unsafeClaim, checkAnswer, grounded, lockReason, demoAnswer, SYSTEM, FAQ_QUESTIONS, ENDPOINTS, _normalizeFaq: normalizeFaq, _normalizeTranslations: normalizeTranslations };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.PureoAI = api;
 })(typeof window !== 'undefined' ? window : globalThis);
